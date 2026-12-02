@@ -70,14 +70,10 @@ public class ProcurementMappingProperties {
     public static class Hnr {
         private String codSistem = "HO";
         private String codImpsto = "RET";
-        // Provisional development value; never used to calculate amounts.
-        private BigDecimal pctRetn = new BigDecimal("12.25");
 
         public String getCodSistem() { return codSistem; }
         public void setCodSistem(String codSistem) { this.codSistem = codSistem; }
         public String getCodImpsto() { return codImpsto; }
         public void setCodImpsto(String codImpsto) { this.codImpsto = codImpsto; }
-        public BigDecimal getPctRetn() { return pctRetn; }
-        public void setPctRetn(BigDecimal pctRetn) { this.pctRetn = pctRetn; }
     }
 }
