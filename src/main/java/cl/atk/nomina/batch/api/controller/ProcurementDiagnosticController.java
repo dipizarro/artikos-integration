@@ -49,23 +49,15 @@ public class ProcurementDiagnosticController {
     @Operation(summary = "[DIAGNOSTIC - not for production] Mapea XML SOAP Artikos local/raw y envia un documento a Procurement")
     public ProcurementDocumentDiagnosticResponse testDocument(
             @Valid @RequestBody ProcurementDocumentDiagnosticRequest request) {
-        ArtikosProfileType profileType = parseProfile(request.profile());
-        Nomina nomina = request.hasRawXml()
-                ? parserService.parseFromString(request.rawXml())
-                : parserService.parseSampleFile();
-        int documentIndex = request.resolvedDocumentIndex();
-        DocumentoContable documento = documentAt(nomina, documentIndex);
-
-        ProcurementDocumentRequest procurementRequest = documentMapper.toCmpDocumentRequest(
-                profileType,
-                nomina,
-                documento);
-        ProcurementDocumentPostResult procurementResult = procurementClient.postDocument(procurementRequest);
+        SelectedDocument selected = selectDocument(request);
+        Nomina nomina = selected.nomina();
+        DocumentoContable documento = selected.documento();
+        ProcurementDocumentPostResult procurementResult = procurementClient.postDocument(map(selected));
 
         return new ProcurementDocumentDiagnosticResponse(
-                profileType.name(),
+                selected.profile().name(),
                 nomina.cabecera() == null ? null : nomina.cabecera().numeroNomina(),
-                documentIndex,
+                selected.index(),
                 documento.secuencia(),
                 documento.idDocumento(),
                 documento.numeroDocumento(),
@@ -80,16 +72,38 @@ public class ProcurementDiagnosticController {
                 procurementResult.externalDocumentId());
     }
 
+    @PostMapping("/preview")
+    @Operation(summary = "[DIAGNOSTIC] Genera el JSON Procurement con lookup ASI, sin enviar el documento")
+    public ProcurementDocumentRequest previewDocument(@Valid @RequestBody ProcurementDocumentDiagnosticRequest request) {
+        return map(selectDocument(request));
+    }
+
+    private SelectedDocument selectDocument(ProcurementDocumentDiagnosticRequest request) {
+        ArtikosProfileType profile = parseProfile(request.profile());
+        Nomina nomina = request.hasRawXml()
+                ? parserService.parseFromString(request.rawXml())
+                : parserService.parseSampleFile();
+        int index = request.resolvedDocumentIndex();
+        return new SelectedDocument(profile, nomina, index, documentAt(nomina, index));
+    }
+
+    private ProcurementDocumentRequest map(SelectedDocument selected) {
+        return documentMapper.toDocumentRequest(selected.profile(), selected.nomina(), selected.documento());
+    }
+
     private DocumentoContable documentAt(Nomina nomina, int documentIndex) {
         if (nomina.documentos() == null || nomina.documentos().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La nomina no contiene documentos");
         }
-        if (documentIndex >= nomina.documentos().size()) {
+        if (documentIndex < 0 || documentIndex >= nomina.documentos().size()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "documentIndex fuera de rango. Documentos disponibles: " + nomina.documentos().size());
         }
         return nomina.documentos().get(documentIndex);
+    }
+
+    private record SelectedDocument(ArtikosProfileType profile, Nomina nomina, int index, DocumentoContable documento) {
     }
 
     private ArtikosProfileType parseProfile(String profile) {

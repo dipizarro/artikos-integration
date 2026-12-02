@@ -19,6 +19,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
+import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
@@ -32,6 +33,7 @@ import cl.atk.nomina.batch.procurement.mapper.ArtikosDocumentFamilyResolver;
 import cl.atk.nomina.batch.procurement.mapper.ArtikosDocumentTypeMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDateMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
+import cl.atk.nomina.batch.procurement.mapper.ProcurementHnrDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementMappingValidator;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementUsoIvaMapper;
@@ -274,7 +276,7 @@ class ProcurementClientTest {
                 new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(),
                 new ProcurementDistributionResolver(mappingProperties(), new ProcurementTaxTypeResolver(), lookupService),
-                new ArtikosDocumentFamilyResolver())
+                new ArtikosDocumentFamilyResolver(), new HnrQaTestSetup().guard, mock(ProcurementHnrDocumentMapper.class))
                 .toCmpDocumentRequest(ArtikosProfileType.GENERALES, nomina, documento);
     }
 

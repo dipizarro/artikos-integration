@@ -30,7 +30,7 @@ class ProcurementDiagnosticControllerTest {
         ProcurementDocumentMapper documentMapper = mock(ProcurementDocumentMapper.class);
         ProcurementClient procurementClient = mock(ProcurementClient.class);
         ProcurementDocumentRequest procurementRequest = new ProcurementDocumentRequest("CMP", null, null);
-        when(documentMapper.toCmpDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
                 .thenReturn(procurementRequest);
         when(procurementClient.postDocument(procurementRequest))
                 .thenReturn(new ProcurementDocumentPostResult(true, 0, "OK", null, "CMP-123", "{}"));
@@ -49,7 +49,7 @@ class ProcurementDiagnosticControllerTest {
         assertThat(response.procurementStatusCode()).isZero();
         assertThat(response.status()).isEqualTo("OK");
         assertThat(response.externalDocumentId()).isEqualTo("CMP-123");
-        verify(documentMapper).toCmpDocumentRequest(ArtikosProfileType.VIDA, nomina, documento);
+        verify(documentMapper).toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento);
         verify(procurementClient).postDocument(procurementRequest);
     }
 }

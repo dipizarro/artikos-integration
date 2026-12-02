@@ -5,6 +5,7 @@ import cl.atk.nomina.batch.domain.DistribucionContable;
 import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
+import cl.atk.nomina.batch.procurement.config.ProcurementHnrTestGuard;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementCmpDocumtDetRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementCmpDocumtDetRutRequest;
@@ -35,6 +36,8 @@ public class ProcurementDocumentMapper {
     private final ProcurementUsoIvaMapper usoIvaMapper;
     private final ProcurementDistributionResolver distributionResolver;
     private final ArtikosDocumentFamilyResolver familyResolver;
+    private final ProcurementHnrTestGuard hnrTestGuard;
+    private final ProcurementHnrDocumentMapper hnrMapper;
 
     public ProcurementDocumentMapper(
             ProcurementMappingProperties properties,
@@ -44,7 +47,9 @@ public class ProcurementDocumentMapper {
             ArtikosCompanyMapper companyMapper,
             ProcurementUsoIvaMapper usoIvaMapper,
             ProcurementDistributionResolver distributionResolver,
-            ArtikosDocumentFamilyResolver familyResolver) {
+            ArtikosDocumentFamilyResolver familyResolver,
+            ProcurementHnrTestGuard hnrTestGuard,
+            ProcurementHnrDocumentMapper hnrMapper) {
         this.properties = properties;
         this.validator = validator;
         this.dateMapper = dateMapper;
@@ -53,6 +58,8 @@ public class ProcurementDocumentMapper {
         this.usoIvaMapper = usoIvaMapper;
         this.distributionResolver = distributionResolver;
         this.familyResolver = familyResolver;
+        this.hnrTestGuard = hnrTestGuard;
+        this.hnrMapper = hnrMapper;
     }
 
     public ProcurementDocumentRequest toDocumentRequest(
@@ -61,7 +68,10 @@ public class ProcurementDocumentMapper {
             DocumentoContable documento) {
         return switch (familyResolver.resolve(documento)) {
             case CMP -> toCmpDocumentRequest(profile, nomina, documento);
-            case HNR -> throw new ProcurementMappingException("Procurement HNR mapping is not implemented yet");
+            case HNR -> {
+                hnrTestGuard.requireEnabled();
+                yield hnrMapper.toHnrDocumentRequest(profile, nomina, documento);
+            }
         };
     }
 

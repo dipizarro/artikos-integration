@@ -17,8 +17,9 @@ Los aliases ERP (`FEC`, `FCE`, `FC`, `OC`, etc.) no se agregan al catalogo de fa
 885/886 fueron confirmados en una nomina HNR real para #42. El Issue #32 sigue
 abierto por definiciones funcionales y monetarias pendientes. Desde #30, `ProcurementIntegrationService` usa
 `ProcurementDocumentMapper.toDocumentRequest`, que resuelve la familia y delega CMP
-al mapping existente. El routing productivo conserva el rechazo HNR hasta validar
-el contrato en #34 y obtener aprobacion de activacion.
+al mapping existente. HNR puede ejecutarse en pruebas locales o QA bajo las
+condiciones del [procedimiento #34](evidence/procurement-hnr-local-e2e.md).
+El routing productivo conserva el rechazo HNR.
 `ArtikosDocumentTypeMapper` (basado en `tipoErp`) y la propiedad
 `procurement.mapping.document-type` conservan su uso interno CMP; la propiedad no decide el routing.
 
@@ -292,7 +293,8 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
 - Si acepta nulos en el código interno BH/BHE, `HNR_DOCUMT_DET_RUT`, vigencia, tipo de cambio, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
-El mapper se prueba de forma aislada del routing de `ProcurementIntegrationService`.
+El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
+con ASI y HTTP simulados.
 
 Ejemplos sinteticos generados por el mapper y verificados en pruebas:
 [885](../src/test/resources/samples/procurement/hnr-885.json),

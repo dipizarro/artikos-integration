@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.domain.error.IntegrationErrorType;
+import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.domain.ProcurementDocumentFamily;
@@ -136,7 +137,8 @@ class ProcurementHnrPreparationTest {
                 new ArtikosDocumentFamilyResolver());
         var mapper = new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(),
                 new ProcurementDateMapper(), new ArtikosDocumentTypeMapper(), new ArtikosCompanyMapper(),
-                new ProcurementUsoIvaMapper(), distributionResolver, new ArtikosDocumentFamilyResolver());
+                new ProcurementUsoIvaMapper(), distributionResolver, new ArtikosDocumentFamilyResolver(),
+                new HnrQaTestSetup().guard, mock(ProcurementHnrDocumentMapper.class));
         var client = mock(ProcurementClient.class);
         var resultMapper = mock(ProcurementResultMapper.class);
         var service = new ProcurementIntegrationService(mapper, client, resultMapper);
@@ -145,8 +147,8 @@ class ProcurementHnrPreparationTest {
                 nomina.documentos().get(index)))
                 .isInstanceOfSatisfying(ArtikosIntegrationException.class, error -> {
                     assertThat(error.getErrorType()).isEqualTo(IntegrationErrorType.PROCUREMENT_MAPPING_ERROR);
-                    assertThat(error.getExternalMessage()).isEqualTo("Procurement HNR mapping is not implemented yet");
-                    assertThat(error.getCause()).hasMessage("Procurement HNR mapping is not implemented yet");
+                    assertThat(error.getExternalMessage()).isEqualTo("Procurement HNR test routing is disabled");
+                    assertThat(error.getCause()).hasMessage("Procurement HNR test routing is disabled");
                 });
         verifyNoInteractions(lookup, taxResolver, client, resultMapper);
     }

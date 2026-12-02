@@ -17,6 +17,7 @@ import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.NominaHeader;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
+import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
@@ -86,7 +87,7 @@ class ProcurementDocumentMapperTest {
             properties.setDocumentType(documentType);
             assertThatThrownBy(() -> mapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
                     .isInstanceOf(ProcurementMappingException.class)
-                    .hasMessage("Procurement HNR mapping is not implemented yet");
+                    .hasMessage("Procurement HNR test routing is disabled");
         }
         verifyNoInteractions(lookupService);
     }
@@ -339,7 +340,7 @@ class ProcurementDocumentMapperTest {
                 new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(),
                 new ProcurementDistributionResolver(properties, new ProcurementTaxTypeResolver(), lookupService),
-                new ArtikosDocumentFamilyResolver());
+                new ArtikosDocumentFamilyResolver(), new HnrQaTestSetup().guard, mock(ProcurementHnrDocumentMapper.class));
     }
 
     private ProcurementMappingProperties defaultProperties() {
