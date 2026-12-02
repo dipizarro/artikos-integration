@@ -82,11 +82,9 @@ class ProcurementHnrPreparationTest {
         var defaults = new ProcurementMappingProperties();
         assertThat(defaults.getHnr().getCodSistem()).isEqualTo("HO");
         assertThat(defaults.getHnr().getCodImpsto()).isEqualTo("RET");
-        assertThat(defaults.getHnr().getPctRetn()).isEqualByComparingTo("12.25");
         var configured = configuredProperties();
         assertThat(configured.getHnr().getCodSistem()).isEqualTo("HX");
         assertThat(configured.getHnr().getCodImpsto()).isEqualTo("RX");
-        assertThat(configured.getHnr().getPctRetn()).isEqualByComparingTo("7.25");
         assertThat(configured.getCodSistem()).isEqualTo("CM");
         assertThat(configured.getDocumentType()).isEqualTo("CMP");
         assertThat(configured.getPctIva()).isEqualByComparingTo("19");
@@ -156,8 +154,7 @@ class ProcurementHnrPreparationTest {
     private ProcurementMappingProperties configuredProperties() {
         return new Binder(new MapConfigurationPropertySource(Map.of(
                 "procurement.mapping.hnr.cod-sistem", "HX",
-                "procurement.mapping.hnr.cod-impsto", "RX",
-                "procurement.mapping.hnr.pct-retn", "7.25")))
+                "procurement.mapping.hnr.cod-impsto", "RX")))
                 .bind("procurement.mapping", Bindable.of(ProcurementMappingProperties.class)).get();
     }
 }

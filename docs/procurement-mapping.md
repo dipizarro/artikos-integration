@@ -15,11 +15,10 @@ El 801 de los fixtures corresponde a referencias, no al tipo del documento conta
 Los aliases ERP (`FEC`, `FCE`, `FC`, `OC`, etc.) no se agregan al catalogo de familia.
 
 885/886 fueron confirmados en una nomina HNR real para #42. El Issue #32 sigue
-abierto por definiciones funcionales y monetarias pendientes. No se derivan reglas monetarias ni
-diferencias funcionales entre ambos. Desde #30, `ProcurementIntegrationService` usa
+abierto por definiciones funcionales y monetarias pendientes. Desde #30, `ProcurementIntegrationService` usa
 `ProcurementDocumentMapper.toDocumentRequest`, que resuelve la familia y delega CMP
-al mapping existente. HNR falla con `ProcurementMappingException` y el mensaje
-`Procurement HNR mapping is not implemented yet`, sin enviar un payload.
+al mapping existente. El routing productivo conserva el rechazo HNR hasta validar
+el contrato en #34 y obtener aprobacion de activacion.
 `ArtikosDocumentTypeMapper` (basado en `tipoErp`) y la propiedad
 `procurement.mapping.document-type` conservan su uso interno CMP; la propiedad no decide el routing.
 
@@ -194,7 +193,7 @@ Reglas iniciales:
 
 El cliente no loguea el JSON completo en `INFO`. Request y response completos quedan reservados para `DEBUG`.
 
-## Preparacion HNR (Issue #42)
+## Mapping HNR (Issues #42 y #33)
 
 Para los tipos 885 y 886 se confirma funcionalmente el lookup `HO` + `RET`,
 incluso si la boleta no tiene retencion monetaria. Configuracion independiente:
@@ -202,14 +201,12 @@ incluso si la boleta no tiene retencion monetaria. Configuracion independiente:
 ```properties
 procurement.mapping.hnr.cod-sistem=HO
 procurement.mapping.hnr.cod-impsto=RET
-procurement.mapping.hnr.pct-retn=12.25
 ```
 
 Overrides por entorno: `PROCUREMENT_MAPPING_HNR_COD_SISTEM`,
-`PROCUREMENT_MAPPING_HNR_COD_IMPSTO` y `PROCUREMENT_MAPPING_HNR_PCT_RETN`.
-El porcentaje 12.25 es provisional de desarrollo, entregado por el propietario;
-no es una tasa tributaria definitiva validada para produccion y no se utiliza
-para calcular importes ni para resolver el lookup.
+`PROCUREMENT_MAPPING_HNR_COD_IMPSTO`. Se retiro la configuracion del
+porcentaje provisional. `PCT_RETN` permanece en el contrato como campo
+nullable mientras Artikos no informe un valor.
 
 `ProcurementDistributionResolver` clasifica la familia con
 `ArtikosDocumentFamilyResolver` y conserva un unico recorrido y un unico
@@ -217,17 +214,72 @@ para calcular importes ni para resolver el lookup.
 impuesto de su configuracion; CMP conserva su sistema existente y
 `ProcurementTaxTypeResolver` (IVA/EXE). `ResolvedDistribution` no cambia.
 
-La integracion traspasa datos: no es un motor contable ni tributario. No calcula,
-recalcula, distribuye ni modifica importes originales sin aprobacion funcional
-explicita. No se implementan porcentajes efectivos, prorrateos, montos liquidos
-ni transformaciones de Quantity. El fixture sintetico `hnr-synthetic-v2.xml`
-preserva SOAP Artikos v2.0, Tipo_ERP vacio, BH/ADJ, Quantity=0 y los importes
-recibidos: 885 (8000/0/0/8000) y 886 (294985/44985/0/294985), en orden
-Neto/IVA/Exento/Total. Las distribuciones conservan bruto y Monto_IVA=0.
-No incluye PDF originales, identidades reales ni tokens.
+`ProcurementHnrDocumentMapper.toHnrDocumentRequest` construye un payload por
+documento 885 o 886 para validar el contrato. Cada distribucion genera una
+linea, aunque comparta cuenta y centro de costo con otra. El resolver conserva
+el orden XML de las conciliaciones y distribuciones, y cada linea se asocia con
+su origen y su consulta individual de ITEM_DET.
 
-El Issue #32 permanece abierto: falta aprobar el mapeo financiero definitivo,
-el tratamiento de retenciones y montos liquidos y la tasa definitiva para
-produccion. No se avanza a #33 ni se construyen payloads HNR.
-El routing productivo conserva `Procurement HNR mapping is not implemented yet`
-antes de consultar ASI o enviar documentos desde `ProcurementIntegrationService`.
+Artikos es la fuente de verdad para cantidades e importes. El mapper traspasa
+los valores de origen con su precision, ceros, nulos y diferencias entre
+cabecera y detalle, sin montos derivados, prorrateo, redondeo ni validacion de
+cuadratura. El significado de `MTO_NETO_HNR` sigue pendiente en #32 por la
+diferencia entre el neto de Artikos y el liquido historico de ASI.
+
+| Campo raiz | Origen |
+|---|---|
+| `COD_TIP_DOCUMT` | Familia `HNR`, resuelta desde `Documento.Tipo_Documento`. |
+| `CMP` | Nulo para esta familia. |
+| `HNR.HNR_DOCUMT` | Una cabecera por documento. |
+| `HNR.HNR_DOCUMT_DET` | Una linea por distribucion. |
+| `HNR.HNR_DOCUMT_DET_RUT` | Nulo. Pendientes los roles de `HNR_NUM_RUT` y `NUM_RUT`, y el origen de `A_IND_VIGE`. |
+
+| `HNR_DOCUMT` | Origen |
+|---|---|
+| `COD_TIP_DOCUMT` | Nulo. Pendiente homologacion interna BH/BHE. |
+| `COD_EMPRES` | `Nomina.Cabecera.Msg_To` mediante `ArtikosCompanyMapper`. |
+| `NUM_PERIODO` | Periodo de ITEM_DET si coincide entre todas las lineas. Nulo si difiere. |
+| `NUM_RUT` | Parte numerica de `Documento.Rut_Proveedor` mediante `RutUtils`. |
+| `NUM_DOCHON` | `Documento.Numero_Documento`, convertido al tipo numerico del contrato. |
+| `COD_SISTEM` | Configuracion HNR, `HO` por defecto. |
+| `COD_CONTBL` | Codigo contable de ITEM_DET si coincide entre todas las lineas. Nulo si difiere. |
+| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Pendiente confirmar la clave contable de cabecera. |
+| `COD_CUENTA`, `COD_TIP_CUENTA` | Nulos. Pendiente determinar la cuenta de cabecera y su tipo. |
+| `FEC_EMIDCM` | `Documento.Fecha_Emision` mediante `ProcurementDateMapper`. |
+| `GLS_DOCUMT` | `Documento.Observacion`, si viene informada. |
+| `MTO_TOTL_HNR` | `Documento.Monto_Total`. |
+| `MTO_RETN_HNR` | `Documento.Monto_IVA`. |
+| `MTO_NETO_HNR` | `Documento.Monto_Neto` (provisional). |
+| `A_IND_VIGE`, `FEC_COMPRB` | Nulos. Pendientes la vigencia y la fecha contable de HNR. |
+| `FEC_VNCCTA` | `Documento.Fecha_Vencimiento` mediante `ProcurementDateMapper`. |
+
+| `HNR_DOCUMT_DET` | Origen |
+|---|---|
+| `NUM_LIN_DOCHON` | Posicion correlativa desde 1 en el orden original. |
+| `GRL_COD_EMPRES` | Empresa homologada usada para consultar ITEM_DET. |
+| `GRL_NUM_PERIODO`, `GRL_COD_ITEM` | Periodo y codigo de item de ITEM_DET. |
+| `COD_SISTEM` | Sistema de la fila ITEM_DET consultada con la configuracion HNR. |
+| `GRL2_COD_EMPRES`, `GRL2_NUM_PERIODO` | Nulos. Pendiente confirmar la clave ASI del centro de costo. |
+| `COD_CCOSTO` | `Distribucion.Cod_CentroCosto`, como texto. |
+| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Pendiente confirmar la clave contable de detalle. |
+| `COD_CUENTA` | `Distribucion.Cod_CuentaContable`, como texto. Solo el lookup convierte el codigo a numero. |
+| `COD_TIP_CUENTA`, `COD_CONTBL`, `COD_MONEDA`, `COD_TIP_UNID` | Tipo de cuenta de item, codigo contable, moneda y unidad de ITEM_DET. |
+| `FEC_EMIDCM` | Fecha de emision del documento mediante `ProcurementDateMapper`. |
+| `GLS_LINEA` | `Distribucion.ItemDescription`, si viene informada. |
+| `NUM_CANTDD` | `Conciliacion.Quantity`. |
+| `VAL_UNIT_MNDORG`, `MTO_MNDORG` | `Distribucion.Monto_Total` (provisional). |
+| `VAL_TIP_CAMBIO`, `PCT_DSCNTO` | Nulos. Pendiente confirmar significado y origen HNR. |
+| `MTO_TOT_ITEM` | `Distribucion.Monto_Total`. |
+| `PCT_RETN` | Nulo. El XML actual no informa el porcentaje. |
+| `MTO_RETN_ITEM` | `Distribucion.Monto_IVA`. |
+| `A_IND_VIGE` | Nulo. Pendiente confirmar la regla de vigencia. |
+
+#34 debe contrastar la obligatoriedad de los campos pendientes con Procurement.
+Si se requiere alguno que Artikos no entrega y que ASI no homologa, queda
+pendiente acordar su fuente o regla funcional antes de habilitar el envio. El
+mapper se prueba de forma aislada del routing de `ProcurementIntegrationService`.
+
+Ejemplos sinteticos generados por el mapper y verificados en pruebas:
+[885](../src/test/resources/samples/procurement/hnr-885.json),
+[886](../src/test/resources/samples/procurement/hnr-886.json) y
+[dos conciliaciones con cuatro distribuciones](../src/test/resources/samples/procurement/hnr-multidistribucion.json).

@@ -1,0 +1,209 @@
+package cl.atk.nomina.batch.procurement.mapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import cl.atk.nomina.batch.domain.Conciliacion;
+import cl.atk.nomina.batch.domain.DistribucionContable;
+import cl.atk.nomina.batch.domain.DocumentoContable;
+import cl.atk.nomina.batch.domain.Nomina;
+import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
+import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
+import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
+import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRequest;
+import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
+import cl.atk.nomina.batch.service.NominaXmlParserService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.io.ClassPathResource;
+
+class ProcurementHnrDocumentMapperTest {
+
+    private final ProcurementMappingLookupService lookupService = mock(ProcurementMappingLookupService.class);
+    private final ProcurementTaxTypeResolver taxTypeResolver = mock(ProcurementTaxTypeResolver.class);
+    private final ProcurementMappingProperties properties = new ProcurementMappingProperties();
+    private final ArtikosDocumentFamilyResolver familyResolver = new ArtikosDocumentFamilyResolver();
+    private final ProcurementHnrDocumentMapper mapper = new ProcurementHnrDocumentMapper(
+            familyResolver, new ArtikosCompanyMapper(), new ProcurementDateMapper(),
+            new ProcurementDistributionResolver(properties, taxTypeResolver, lookupService, familyResolver), properties);
+    private final Nomina nomina = parse("hnr-synthetic-v2.xml");
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @ParameterizedTest
+    @CsvSource({"0, 885, 8000, 0", "1, 886, 294985, 44985"})
+    void mapsSyntheticXmlWithoutRecalculatingAmounts(int index, String type, long total, long retention) throws IOException {
+        var document = nomina.documentos().get(index);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+
+        var request = map(document);
+        var header = request.hnr().hnrDocumt();
+        var detail = request.hnr().hnrDocumtDet().get(0);
+
+        assertThat(document.tipoDocumento()).isEqualTo(type);
+        assertThat(request.codTipDocumt()).isEqualTo("HNR");
+        assertThat(request.cmp()).isNull();
+        assertThat(request.hnr().hnrDocumtDetRut()).isNull();
+        assertThat(request.hnr().hnrDocumtDet()).hasSize(1);
+        assertThat(header.codTipDocumt()).isNull();
+        assertThat(header.codTipCuenta()).isNull();
+        assertThat(header.codEmpres()).isEqualTo("001");
+        assertThat(header.codSistem()).isEqualTo("HO");
+        assertThat(header.numRut()).isEqualTo(10000001L + index);
+        assertThat(header.numDochon()).isEqualTo(9001L + index);
+        assertThat(header.fecEmidcm()).isEqualTo("2026-11-25");
+        assertThat(header.fecVnccta()).isEqualTo("2026-12-25");
+        assertThat(header.mtoTotlHnr()).isEqualTo(BigDecimal.valueOf(total));
+        assertThat(header.mtoNetoHnr()).isEqualTo(BigDecimal.valueOf(total));
+        assertThat(header.mtoRetnHnr()).isEqualTo(BigDecimal.valueOf(retention));
+        assertThat(detail.numLinDochon()).isEqualTo(1);
+        assertThat(detail.numCantdd()).isEqualTo(BigDecimal.ZERO);
+        assertThat(detail.valUnitMndorg()).isEqualTo(BigDecimal.valueOf(total));
+        assertThat(detail.mtoMndorg()).isEqualTo(BigDecimal.valueOf(total));
+        assertThat(detail.mtoTotItem()).isEqualTo(BigDecimal.valueOf(total));
+        assertThat(detail.mtoRetnItem()).isEqualTo(BigDecimal.ZERO);
+        assertThat(detail.pctRetn()).isNull();
+        verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verifyNoMoreInteractions(lookupService);
+        verifyNoInteractions(taxTypeResolver);
+        checkExample(type, request);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 1, 2", "1, 3, 3"})
+    void emitsOneLineForEveryDistribution(int conciliaciones, int distributions, int expectedLines) {
+        var account = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO);
+        List<DistribucionContable> items = Collections.nCopies(distributions, account);
+        var source = conciliacion(BigDecimal.ZERO, items);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+
+        var lines = map(documentWith(Collections.nCopies(conciliaciones, source))).hnr().hnrDocumtDet();
+
+        assertThat(lines).hasSize(expectedLines);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, expectedLines).boxed().toList());
+        verify(lookupService, times(expectedLines))
+                .resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verifyNoMoreInteractions(lookupService);
+    }
+
+    @Test
+    void preservesOrderAndDistinctSourceAmountsAcrossTwoConciliacionesWithTwoDistributions() throws IOException {
+        var first = distribution("06123004000", "020001", new BigDecimal("35.1234"), new BigDecimal("3.2100"));
+        var second = distribution("06123005000", "020002", BigDecimal.ZERO, null);
+        var third = distribution("06123004000", "020001", null, BigDecimal.ZERO);
+        var fourth = distribution("06123006000", "020004", new BigDecimal("11.25"), new BigDecimal("1.50"));
+        var firstLookup = item("ITEM_A", 2026, "1", 6123004000L);
+        var secondLookup = item("ITEM_B", 2027, "2", 6123005000L);
+        var fourthLookup = item("ITEM_D", 2026, "1", 6123006000L);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET")).thenReturn(firstLookup);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123005000L, "RET")).thenReturn(secondLookup);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123006000L, "RET")).thenReturn(fourthLookup);
+        var document = documentWith(List.of(
+                conciliacion(BigDecimal.ZERO, List.of(first, second)),
+                conciliacion(null, List.of(third, fourth))));
+
+        var request = map(document);
+        var header = request.hnr().hnrDocumt();
+        var lines = request.hnr().hnrDocumtDet();
+
+        assertThat(header.mtoTotlHnr()).isEqualTo(new BigDecimal("17.009"));
+        assertThat(header.mtoRetnHnr()).isEqualTo(new BigDecimal("42.100"));
+        assertThat(header.mtoNetoHnr()).isNull();
+        assertThat(header.numPeriodo()).isNull();
+        assertThat(header.codContbl()).isNull();
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon).containsExactly(1, 2, 3, 4);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
+                .containsExactly("06123004000", "06123005000", "06123004000", "06123006000");
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCcosto)
+                .containsExactly("020001", "020002", "020001", "020004");
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::grlCodItem)
+                .containsExactly("ITEM_A", "ITEM_B", "ITEM_A", "ITEM_D");
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::grlNumPeriodo)
+                .containsExactly(2026, 2027, 2026, 2026);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codContbl).containsExactly("1", "2", "1", "1");
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numCantdd)
+                .containsExactly(BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+        var sources = List.of(first, second, third, fourth);
+        for (int i = 0; i < sources.size(); i++) {
+            var source = sources.get(i);
+            var line = lines.get(i);
+            assertThat(line.mtoTotItem()).isEqualTo(source.montoTotal());
+            assertThat(line.mtoMndorg()).isEqualTo(source.montoTotal());
+            assertThat(line.valUnitMndorg()).isEqualTo(source.montoTotal());
+            assertThat(line.mtoRetnItem()).isEqualTo(source.montoIva());
+            assertThat(line.pctRetn()).isNull();
+        }
+        var order = inOrder(lookupService);
+        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123005000L, "RET");
+        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123006000L, "RET");
+        verifyNoMoreInteractions(lookupService);
+        checkExample("multidistribucion", request);
+    }
+
+    @Test
+    void rejectsCmpBeforeLookingUpDistributions() {
+        var cmpNomina = parse("ZSVIDA_Nom15960.xml");
+        assertThatThrownBy(() -> mapper.toHnrDocumentRequest(
+                ArtikosProfileType.VIDA, cmpNomina, cmpNomina.documentos().get(0)))
+                .isInstanceOf(ProcurementMappingException.class)
+                .hasMessage("DocumentoContable must belong to the HNR family");
+        verifyNoInteractions(lookupService);
+    }
+
+    private Nomina parse(String sample) {
+        return new NominaXmlParserService(new ClassPathResource("samples/" + sample)).parseSampleFile();
+    }
+
+    private ProcurementDocumentRequest map(DocumentoContable document) {
+        return mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, nomina, document);
+    }
+
+    private ProcurementItemLookupResult item(String code, int period, String ledger, long account) {
+        return new ProcurementItemLookupResult(code, "UN", "2", ledger, "HO", period, "RET", "CLP", account);
+    }
+
+    private DistribucionContable distribution(String account, String costCenter, BigDecimal total, BigDecimal retention) {
+        return new DistribucionContable(1, "Servicio sintetico", costCenter, null, account, null,
+                null, null, retention, total);
+    }
+
+    private Conciliacion conciliacion(BigDecimal qty, List<DistribucionContable> distributions) {
+        return new Conciliacion("BH", null, "ADJ", null, null, null, qty, null, null, distributions);
+    }
+
+    private DocumentoContable documentWith(List<Conciliacion> conciliaciones) {
+        return new DocumentoContable(3, "10000003-6", "PROVEEDOR SINTETICO", null, 9000423L,
+                null, "9003", "886", null, "2026-11-25", null, null, null, null,
+                null, "CLP", null, null, new BigDecimal("42.100"), null, null,
+                new BigDecimal("17.009"), List.of(), conciliaciones);
+    }
+
+    private void checkExample(String scenario, ProcurementDocumentRequest request) throws IOException {
+        var example = new ClassPathResource("samples/procurement/hnr-" + scenario + ".json");
+        try (var input = example.getInputStream()) {
+            var actual = objectMapper.readTree(objectMapper.writeValueAsBytes(request));
+            assertThat(actual).isEqualTo(objectMapper.readTree(input));
+        }
+    }
+}
