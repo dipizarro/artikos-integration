@@ -64,6 +64,7 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(request.hnr().hnrDocumtDet()).hasSize(1);
         assertThat(header.codTipDocumt()).isNull();
         assertThat(header.codTipCuenta()).isNull();
+        assertThat(header.codCuenta()).isEqualTo("2154424000");
         assertThat(header.codEmpres()).isEqualTo("001");
         assertThat(header.codSistem()).isEqualTo("HO");
         assertThat(header.numRut()).isEqualTo(10000001L + index);
@@ -107,10 +108,10 @@ class ProcurementHnrDocumentMapperTest {
 
     @Test
     void preservesOrderAndDistinctSourceAmountsAcrossTwoConciliacionesWithTwoDistributions() throws IOException {
-        var first = distribution("06123004000", "020001", new BigDecimal("35.1234"), new BigDecimal("3.2100"));
-        var second = distribution("06123005000", "020002", BigDecimal.ZERO, null);
-        var third = distribution("06123004000", "020001", null, BigDecimal.ZERO);
-        var fourth = distribution("06123006000", "020004", new BigDecimal("11.25"), new BigDecimal("1.50"));
+        var first = distribution("06123004000", "020001", new BigDecimal("35.1234"), new BigDecimal("3.2100"), "02154424000");
+        var second = distribution("06123005000", "020002", BigDecimal.ZERO, null, "02154424000");
+        var third = distribution("06123004000", "020001", null, BigDecimal.ZERO, "02154424000");
+        var fourth = distribution("06123006000", "020004", new BigDecimal("11.25"), new BigDecimal("1.50"), "02154424000");
         var firstLookup = item("ITEM_A", 2026, "1", 6123004000L);
         var secondLookup = item("ITEM_B", 2027, "2", 6123005000L);
         var fourthLookup = item("ITEM_D", 2026, "1", 6123006000L);
@@ -130,6 +131,7 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.mtoNetoHnr()).isNull();
         assertThat(header.numPeriodo()).isNull();
         assertThat(header.codContbl()).isNull();
+        assertThat(header.codCuenta()).isEqualTo("02154424000");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon).containsExactly(1, 2, 3, 4);
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
                 .containsExactly("06123004000", "06123005000", "06123004000", "06123006000");
@@ -161,6 +163,26 @@ class ProcurementHnrDocumentMapperTest {
         checkExample("multidistribucion", request);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "02154424000, 02154424001",
+            "02154424000,",
+            "02154424000, ' '",
+            "'', ''"
+    })
+    void leavesHeaderAccountNullWhenPaymentAccountsDifferOrAreMissing(String firstPayment, String secondPayment) {
+        var first = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO, firstPayment);
+        var second = distribution("06123004000", "020002", BigDecimal.TEN, BigDecimal.ZERO, secondPayment);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+
+        var hnr = map(documentWith(List.of(conciliacion(BigDecimal.ONE, List.of(first, second))))).hnr();
+
+        assertThat(hnr.hnrDocumt().codCuenta()).isNull();
+        assertThat(hnr.hnrDocumtDet()).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
+                .containsExactly("06123004000", "06123004000");
+    }
+
     @Test
     void rejectsCmpBeforeLookingUpDistributions() {
         var cmpNomina = parse("ZSVIDA_Nom15960.xml");
@@ -184,8 +206,13 @@ class ProcurementHnrDocumentMapperTest {
     }
 
     private DistribucionContable distribution(String account, String costCenter, BigDecimal total, BigDecimal retention) {
+        return distribution(account, costCenter, total, retention, null);
+    }
+
+    private DistribucionContable distribution(
+            String account, String costCenter, BigDecimal total, BigDecimal retention, String paymentAccount) {
         return new DistribucionContable(1, "Servicio sintetico", costCenter, null, account, null,
-                null, null, retention, total);
+                paymentAccount, null, null, retention, total);
     }
 
     private Conciliacion conciliacion(BigDecimal qty, List<DistribucionContable> distributions) {

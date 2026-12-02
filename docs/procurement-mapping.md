@@ -243,14 +243,16 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `NUM_DOCHON` | `Documento.Numero_Documento`, convertido al tipo numerico del contrato. |
 | `COD_SISTEM` | Configuracion HNR, `HO` por defecto. |
 | `COD_CONTBL` | Codigo contable de ITEM_DET si coincide entre todas las lineas. Nulo si difiere. |
-| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Pendiente confirmar la clave contable de cabecera. |
-| `COD_CUENTA`, `COD_TIP_CUENTA` | Nulos. Pendiente determinar la cuenta de cabecera y su tipo. |
+| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Están disponibles la empresa homologada de la nómina y el período de ITEM_DET cuando coincide entre líneas. Falta confirmar la clave del plan de cuentas de la cuenta de pago. |
+| `COD_CUENTA` | Candidato de homologación de cabecera. Toma `Distribucion.Cod_Cta_Pago_Proveedor` como texto cuando todas las distribuciones informan exactamente la misma cuenta. Queda nulo si falta un valor o hay cuentas distintas. |
+| `COD_TIP_CUENTA` | Nulo. Falta confirmar el tipo asociado a la cuenta de pago de cabecera. ITEM_DET devuelve el tipo de cuenta del ítem de cada distribución. |
 | `FEC_EMIDCM` | `Documento.Fecha_Emision` mediante `ProcurementDateMapper`. |
 | `GLS_DOCUMT` | `Documento.Observacion`, si viene informada. |
 | `MTO_TOTL_HNR` | `Documento.Monto_Total`. |
 | `MTO_RETN_HNR` | `Documento.Monto_IVA`. |
 | `MTO_NETO_HNR` | `Documento.Monto_Neto` (provisional). |
-| `A_IND_VIGE`, `FEC_COMPRB` | Nulos. Pendientes la vigencia y la fecha contable de HNR. |
+| `A_IND_VIGE` | Nulo. Pendiente confirmar la regla de vigencia. |
+| `FEC_COMPRB` | Nulo. Está disponible `Nomina.Cabecera.Fecha_Nomina`, que CMP usa para este campo. Falta confirmar la fecha de comprobante de HNR. |
 | `FEC_VNCCTA` | `Documento.Fecha_Vencimiento` mediante `ProcurementDateMapper`. |
 
 | `HNR_DOCUMT_DET` | Origen |
@@ -259,9 +261,9 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `GRL_COD_EMPRES` | Empresa homologada usada para consultar ITEM_DET. |
 | `GRL_NUM_PERIODO`, `GRL_COD_ITEM` | Periodo y codigo de item de ITEM_DET. |
 | `COD_SISTEM` | Sistema de la fila ITEM_DET consultada con la configuracion HNR. |
-| `GRL2_COD_EMPRES`, `GRL2_NUM_PERIODO` | Nulos. Pendiente confirmar la clave ASI del centro de costo. |
+| `GRL2_COD_EMPRES`, `GRL2_NUM_PERIODO` | Nulos. Artikos entrega `Distribucion.Cod_CentroCosto` y están disponibles la empresa homologada y el período del ítem en ASI. Falta confirmar la clave del maestro de centros de costo. |
 | `COD_CCOSTO` | `Distribucion.Cod_CentroCosto`, como texto. |
-| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Pendiente confirmar la clave contable de detalle. |
+| `CON_COD_EMPRES`, `CON_NUM_PERIODO` | Nulos. Están disponibles la cuenta contable de la distribución, la empresa de consulta y el período de ITEM_DET. Falta confirmar la clave del plan de cuentas de esa línea. |
 | `COD_CUENTA` | `Distribucion.Cod_CuentaContable`, como texto. Solo el lookup convierte el codigo a numero. |
 | `COD_TIP_CUENTA`, `COD_CONTBL`, `COD_MONEDA`, `COD_TIP_UNID` | Tipo de cuenta de item, codigo contable, moneda y unidad de ITEM_DET. |
 | `FEC_EMIDCM` | Fecha de emision del documento mediante `ProcurementDateMapper`. |
@@ -274,10 +276,23 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `MTO_RETN_ITEM` | `Distribucion.Monto_IVA`. |
 | `A_IND_VIGE` | Nulo. Pendiente confirmar la regla de vigencia. |
 
-#34 debe contrastar la obligatoriedad de los campos pendientes con Procurement.
-Si se requiere alguno que Artikos no entrega y que ASI no homologa, queda
-pendiente acordar su fuente o regla funcional antes de habilitar el envio. El
-mapper se prueba de forma aislada del routing de `ProcurementIntegrationService`.
+CMP ya usa `Cod_Cta_Pago_Proveedor` para `CMP_DOCUMT.COD_CUENTA` y rechaza
+cuentas distintas. En HNR, una discrepancia o un dato ausente deja
+`HNR_DOCUMT.COD_CUENTA` nulo y conserva las líneas con sus cuentas originales.
+La aceptación de la cuenta de pago como cuenta de cabecera y el tratamiento de
+esos casos quedan por validar en Procurement. El contrato CMP no incluye las
+claves compuestas `CON_*` ni `GRL2_*`, y el lookup actual consulta el ítem,
+no los maestros de cuentas ni de centros de costo.
+
+Los DTO HNR describen los campos que se serializan. El ejemplo de referencia
+incluye los campos bajo revisión con valores, pero ninguno de esos dos
+artefactos prueba que Procurement los exija. En #34 se debe verificar:
+
+- Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
+- Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
+- Si acepta nulos en el código interno BH/BHE, `HNR_DOCUMT_DET_RUT`, vigencia, tipo de cambio, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+
+El mapper se prueba de forma aislada del routing de `ProcurementIntegrationService`.
 
 Ejemplos sinteticos generados por el mapper y verificados en pruebas:
 [885](../src/test/resources/samples/procurement/hnr-885.json),

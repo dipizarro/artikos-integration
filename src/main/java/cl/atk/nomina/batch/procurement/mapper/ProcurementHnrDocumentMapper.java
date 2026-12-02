@@ -10,7 +10,6 @@ import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
-import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver.ResolvedDistribution;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,15 +54,15 @@ public class ProcurementHnrDocumentMapper {
         ProcurementHnrDocumtRequest header = new ProcurementHnrDocumtRequest(
                 null, // Internal BH/BHE code pending confirmation.
                 codEmpres,
-                commonLookupValue(distributions, ProcurementItemLookupResult::numPeriodo),
+                commonValue(distributions, source -> source.lookup().numPeriodo()),
                 numRut,
                 numDochon,
                 properties.getHnr().getCodSistem(),
-                commonLookupValue(distributions, ProcurementItemLookupResult::codContbl),
-                null, // Header accounting company, period, account and account type pending confirmation.
+                commonValue(distributions, source -> source.lookup().codContbl()),
+                null, // Header accounting company and period pending confirmation.
                 null,
-                null,
-                null,
+                textOrNull(commonValue(distributions, source -> source.distribucion().codCtaPagoProveedor())),
+                null, // Header account type pending confirmation.
                 fechaEmision,
                 textOrNull(documento.observacion()),
                 documento.montoTotal(),
@@ -115,10 +114,10 @@ public class ProcurementHnrDocumentMapper {
                 null);
     }
 
-    private <T> T commonLookupValue(
-            List<ResolvedDistribution> distributions, Function<ProcurementItemLookupResult, T> field) {
-        T first = field.apply(distributions.get(0).lookup());
-        return distributions.stream().allMatch(source -> Objects.equals(first, field.apply(source.lookup())))
+    private <T> T commonValue(
+            List<ResolvedDistribution> distributions, Function<ResolvedDistribution, T> field) {
+        T first = field.apply(distributions.get(0));
+        return distributions.stream().allMatch(source -> Objects.equals(first, field.apply(source)))
                 ? first : null;
     }
 

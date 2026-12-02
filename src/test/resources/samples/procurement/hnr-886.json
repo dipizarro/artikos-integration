@@ -12,7 +12,7 @@
       "COD_CONTBL" : "1",
       "CON_COD_EMPRES" : null,
       "CON_NUM_PERIODO" : null,
-      "COD_CUENTA" : null,
+      "COD_CUENTA" : "2154424000",
       "COD_TIP_CUENTA" : null,
       "FEC_EMIDCM" : "2026-11-25",
       "GLS_DOCUMT" : "Fixture sintetico sin datos personales",
