@@ -38,9 +38,10 @@ maestros QA.
 ## Paso 2: configurar modo local XML
 
 Configurar o revisar `src/main/resources/application-local.properties`. El
-mismo archivo se usa para CMP y HNR. Conservar allí las conexiones ya
-configuradas de Oracle de aplicación, Oracle de metadatos batch y Procurement.
-Seleccionar el XML con `artikos.source.local-xml-path`.
+mismo archivo y las mismas conexiones se usan para CMP y HNR:
+`app.datasource.*` para Oracle de aplicación y lookup ASI,
+`batch.datasource.*` para metadatos batch y `procurement.client.*` para
+Procurement. Seleccionar el XML con `artikos.source.local-xml-path`.
 
 ```properties
 artikos.source.mode=local-xml
@@ -54,32 +55,25 @@ procurement.client.enabled=true
 
 ### Habilitación adicional para HNR
 
-Para una prueba HNR, verificar por separado que el cliente Procurement y las
-dos conexiones Oracle del archivo local apuntan a servicios QA dedicados.
-Registrar los destinos aprobados en el mismo archivo, sin credenciales en
-las URLs. La [plantilla local](../src/main/resources/application-local.example.properties)
-incluye las cuatro propiedades HNR.
+La única propiedad de habilitación específica de HNR es la siguiente, incluida
+con valor por defecto `false` en la [plantilla local](../src/main/resources/application-local.example.properties):
 
 ```properties
 procurement.integration.hnr-enabled=true
-procurement.integration.hnr-qa-procurement-base-url=<URL_BASE_PROCUREMENT_QA_APROBADA>
-procurement.integration.hnr-qa-app-jdbc-url=<URL_JDBC_ASI_QA_APROBADA>
-procurement.integration.hnr-qa-batch-jdbc-url=<URL_JDBC_BATCH_QA_APROBADA>
 ```
-
-Los valores aprobados son referencias de control. El guard compara la URL de
-Procurement con `procurement.client.base-url` y las URLs Oracle con las URLs
-JDBC efectivas de Hikari, normalmente configuradas en `app.datasource.url` y
-`batch.datasource.url`. Mantener los valores aprobados explícitos e
-independientes de las propiedades efectivas. Una referencia automática a la
-propia conexión haría coincidir cualquier destino, incluso uno incorrecto.
 
 El guard exige que los perfiles Spring activos sean exclusivamente `local` o
 `qa`, que el origen sea `local-xml` y que `artikos.confirm.enabled` y
-`artikos.result.enabled` estén en `false`. Si falta alguna aprobación, hay
-una diferencia o no se puede verificar el backend de un alias o proxy,
-mantener `procurement.integration.hnr-enabled=false`. Para CMP basta la
-configuración común. HNR parte apagado y el modo de producción lo bloquea.
+`artikos.result.enabled` estén en `false`. Los perfiles productivos quedan
+bloqueados.
+
+Antes de probar con servicios reales, incluido el lookup del preview, confirmar
+con el responsable del entorno que las tres conexiones efectivas del archivo
+local apuntan a QA. Esta comprobación es requisito antes de cualquier POST real,
+individual o desde el batch. Confirmar también el destino detrás de cualquier
+alias o proxy. Esta verificación es operacional. El perfil Spring y el guard
+no identifican el entorno de las conexiones. Si algún destino no está
+confirmado, mantener HNR deshabilitado y posponer el envío.
 
 Si se quiere revisar payloads de Procurement, habilitar la configuracion de debug que corresponda al entorno local:
 
@@ -232,7 +226,7 @@ para contrastar payload, persistencia y evidencia de rechazos o duplicados.
 - [ ] `procurement.client.enabled=true`.
 - [ ] Conexion Oracle disponible.
 - [ ] Periodo/configuracion ASI correcta.
-- [ ] Para HNR, habilitación explícita y tres destinos QA aprobados y coincidentes.
+- [ ] Para HNR, habilitación explícita y verificación operacional de los destinos QA compartidos antes del POST real.
 - [ ] Logs en nivel adecuado.
 - [ ] Debug request/response activado si se quiere revisar JSON.
 

@@ -116,8 +116,8 @@ class ProcurementDiagnosticRoutesTest {
     }
 
     @ParameterizedTest
-    @MethodSource("isolationFailures")
-    void blocksHnrOnAnyMissingIsolationCondition(Consumer<HnrQaTestSetup> change) throws Exception {
+    @MethodSource("invalidRuntimeConditions")
+    void blocksHnrWhenRuntimeConditionsAreNotMet(Consumer<HnrQaTestSetup> change) throws Exception {
         setup.enableHnr();
         change.accept(setup);
 
@@ -127,17 +127,13 @@ class ProcurementDiagnosticRoutesTest {
         verifyNoInteractions(setup.lookup, client);
     }
 
-    static Stream<Consumer<HnrQaTestSetup>> isolationFailures() {
+    static Stream<Consumer<HnrQaTestSetup>> invalidRuntimeConditions() {
         return Stream.of(
                 setup -> setup.environment.setActiveProfiles("qa", "prod"),
                 setup -> setup.environment.setActiveProfiles(),
                 setup -> setup.source.setMode("remote"),
                 setup -> setup.outbound.getConfirm().setEnabled(true),
-                setup -> setup.outbound.getResult().setEnabled(true),
-                setup -> setup.integration.setHnrQaProcurementBaseUrl(null),
-                setup -> setup.client.setBaseUrl("https://other.test"),
-                setup -> when(setup.appDataSource.getJdbcUrl()).thenReturn("jdbc:oracle:thin:@other.test:1521:test"),
-                setup -> when(setup.batchDataSource.getJdbcUrl()).thenReturn("jdbc:oracle:thin:@other.test:1521:test"));
+                setup -> setup.outbound.getResult().setEnabled(true));
     }
 
     @ParameterizedTest

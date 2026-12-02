@@ -17,9 +17,12 @@ Los aliases ERP (`FEC`, `FCE`, `FC`, `OC`, etc.) no se agregan al catalogo de fa
 885/886 fueron confirmados en una nomina HNR real para #42. El Issue #32 sigue
 abierto por definiciones funcionales y monetarias pendientes. Desde #30, `ProcurementIntegrationService` usa
 `ProcurementDocumentMapper.toDocumentRequest`, que resuelve la familia y delega CMP
-al mapping existente. HNR puede ejecutarse en pruebas locales o QA bajo las
-condiciones del [procedimiento compartido de replay local CMP/HNR](artikos-replay-local.md).
-El routing productivo conserva el rechazo HNR.
+al mapping existente. HNR comparte el cliente HTTP, el lookup ASI y las
+conexiones Oracle de CMP. Para probar HNR, habilitar
+`procurement.integration.hnr-enabled=true` y seguir el
+[procedimiento compartido de replay local CMP/HNR](artikos-replay-local.md),
+incluida la verificación operacional de los destinos QA antes de cualquier
+POST real. El routing productivo conserva el rechazo HNR.
 `ArtikosDocumentTypeMapper` (basado en `tipoErp`) y la propiedad
 `procurement.mapping.document-type` conservan su uso interno CMP; la propiedad no decide el routing.
 

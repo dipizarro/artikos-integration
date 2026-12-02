@@ -7,9 +7,10 @@ NOMFACTRES por Artikos quedan pendientes de validación real.
 ## Escenarios HNR
 
 Usar el [procedimiento compartido de replay local CMP/HNR](../artikos-replay-local.md)
-para configurar destinos QA, arrancar la aplicación, ejecutar el batch y
+para habilitar HNR en el mismo archivo local que CMP, arrancar la aplicación, ejecutar el batch y
 recuperar NOMFACTRES. El preview y el POST individual son diagnósticos opcionales
-del mismo procedimiento.
+del mismo procedimiento. Antes de cualquier POST real, verificar
+operacionalmente que Procurement y ambas conexiones Oracle compartidas apunten a QA.
 
 | Escenario | Resultado a comprobar |
 |---|---|
@@ -72,16 +73,14 @@ contrastar también sus líneas e importes con los registros almacenados.
 | Caso automatizado | Resultado esperado |
 |---|---|
 | Preview 885, 886 y multidistribución | JSON mapeado, sin invocar al cliente HTTP. |
-| HNR apagado, perfil productivo, modo remoto, envíos Artikos o destinos discordantes | HTTP 400 antes de lookup y POST. |
+| HNR apagado, perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
 | HTTP mock de aceptación, rechazo, duplicado y 500 | OK, NOK, OK idempotente y error técnico bajo la política existente. |
 | Contrato HTTP y NOMFACTRES | Líneas completas, valores originales con ceros y nulos, folios y conteos OK/NOK. |
 
-Ejecutadas las pruebas enfocadas con Java 17 mediante
-`mvn -B '-Dtest=ProcurementDiagnosticRoutesTest,ProcurementHnrIntegrationTest,ProcurementDiagnosticControllerTest,ProcurementHnrPreparationTest' test`.
-Esa ejecución aprobó 32 pruebas. La regresión completa del #34 se ejecutó con
-`mvn -B clean verify` y Java 17. Las 266 pruebas aprobaron, incluidas las tres
-comparaciones de JSON CMP completo.
+La regresión completa del #34 con la configuración compartida se ejecutó con
+`mvn -B clean verify` y Java 17. Las 262 pruebas aprobaron, incluidas las tres
+comparaciones de JSON CMP completo, y el build generó el JAR.
 
 - [ ] Inspeccionar el payload de 885 y 886 con datos QA autorizados y cuentas homologadas.
 - [ ] Registrar aceptaciones y rechazos del POST en QA.

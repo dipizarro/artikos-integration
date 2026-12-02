@@ -69,7 +69,13 @@ Si `procurement.client.enabled=false`, el cliente no llama Procurement y lanza u
 
 - `false`: usa procesamiento local/simulado existente.
 - `true`: mapea cada documento y llama `POST /api/v1/document`. HNR requiere
-  habilitación explícita y los controles locales/QA descritos en el procedimiento de replay.
+  `procurement.integration.hnr-enabled=true` y los controles locales/QA
+  descritos en el procedimiento de replay.
+
+CMP y HNR comparten `procurement.client.*`, `app.datasource.*` y
+`batch.datasource.*`, además del cliente HTTP, lookup ASI y flujo batch.
+Antes de cualquier POST real de HNR, verificar operacionalmente que esas
+conexiones efectivas apunten a QA.
 
 Excepcion operacional: si el job se inicia con `dryRun=true`, el batch fuerza procesamiento simulado y no llama Procurement, aunque `procurement.integration.enabled=true`.
 

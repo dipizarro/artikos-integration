@@ -22,7 +22,6 @@ import cl.atk.nomina.batch.procurement.mapper.ProcurementHnrDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementMappingValidator;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementUsoIvaMapper;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
-import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.springframework.core.io.ClassPathResource;
@@ -37,19 +36,12 @@ public class HnrQaTestSetup {
     public final ArtikosSourceProperties source = new ArtikosSourceProperties();
     public final ArtikosOutboundProperties outbound = new ArtikosOutboundProperties();
     public final MockEnvironment environment = new MockEnvironment();
-    public final HikariDataSource appDataSource = mock(HikariDataSource.class);
-    public final HikariDataSource batchDataSource = mock(HikariDataSource.class);
     public final ProcurementMappingLookupService lookup = mock(ProcurementMappingLookupService.class);
     public final ProcurementHnrTestGuard guard = new ProcurementHnrTestGuard(
-            integration, client, source, outbound, environment, appDataSource, batchDataSource);
+            integration, source, outbound, environment);
 
     public void enableHnr() {
         integration.setHnrEnabled(true);
-        integration.setHnrQaProcurementBaseUrl(BASE_URL);
-        integration.setHnrQaAppJdbcUrl("jdbc:oracle:thin:@asi-qa.test:1521:asiqa");
-        integration.setHnrQaBatchJdbcUrl("jdbc:oracle:thin:@batch-qa.test:1521:batchqa");
-        when(appDataSource.getJdbcUrl()).thenReturn(integration.getHnrQaAppJdbcUrl());
-        when(batchDataSource.getJdbcUrl()).thenReturn(integration.getHnrQaBatchJdbcUrl());
         client.setEnabled(true);
         client.setBaseUrl(BASE_URL);
         source.setMode("local-xml");
