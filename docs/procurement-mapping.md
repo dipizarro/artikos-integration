@@ -18,7 +18,7 @@ Los aliases ERP (`FEC`, `FCE`, `FC`, `OC`, etc.) no se agregan al catalogo de fa
 abierto por definiciones funcionales y monetarias pendientes. Desde #30, `ProcurementIntegrationService` usa
 `ProcurementDocumentMapper.toDocumentRequest`, que resuelve la familia y delega CMP
 al mapping existente. HNR puede ejecutarse en pruebas locales o QA bajo las
-condiciones del [procedimiento #34](evidence/procurement-hnr-local-e2e.md).
+condiciones del [procedimiento compartido de replay local CMP/HNR](artikos-replay-local.md).
 El routing productivo conserva el rechazo HNR.
 `ArtikosDocumentTypeMapper` (basado en `tipoErp`) y la propiedad
 `procurement.mapping.document-type` conservan su uso interno CMP; la propiedad no decide el routing.

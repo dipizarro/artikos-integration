@@ -30,7 +30,8 @@ El cierre funcional y las evidencias sanitizadas estan documentadas en:
 - `docs/procurement-functional-closure.md`
 - `docs/asi-lookup.md`
 - `docs/evidence/procurement-local-e2e.md`
-- [Procedimiento local y QA para HNR](evidence/procurement-hnr-local-e2e.md)
+- [Procedimiento compartido de replay local CMP/HNR](artikos-replay-local.md)
+- [Escenarios y evidencias HNR](evidence/procurement-hnr-local-e2e.md)
 
 ## Endpoint objetivo
 
@@ -68,7 +69,7 @@ Si `procurement.client.enabled=false`, el cliente no llama Procurement y lanza u
 
 - `false`: usa procesamiento local/simulado existente.
 - `true`: mapea cada documento y llama `POST /api/v1/document`. HNR requiere
-  habilitación explícita y los controles locales/QA descritos en el procedimiento HNR.
+  habilitación explícita y los controles locales/QA descritos en el procedimiento de replay.
 
 Excepcion operacional: si el job se inicia con `dryRun=true`, el batch fuerza procesamiento simulado y no llama Procurement, aunque `procurement.integration.enabled=true`.
 
