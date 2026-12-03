@@ -145,7 +145,7 @@ Aunque Artikos trae `Tipo_Documento` y `Tipo_ERP`, para esta integracion la raiz
 | `procurement.mapping.document-type` | Raiz `COD_TIP_DOCUMT` | Default `CMP`. |
 | `procurement.mapping.cod-sistem` | Filtro lookup ASI | Default `CM`. El valor enviado en `CMP_DOCUMT.COD_SISTEM` sale desde `GRL_MAE_ITEM_DET.COD_SISTEM`. |
 | `procurement.mapping.val-tip-cambio` | `CMP_DOCUMT_DET.VAL_TIP_CAMBIO`, `HNR_DOCUMT_DET.VAL_TIP_CAMBIO` | Valor compartido de configuración. Por defecto `1`. |
-| `procurement.mapping.pct-dscnto` | `CMP_DOCUMT_DET.PCT_DSCNTO` | Default `0`. |
+| `procurement.mapping.pct-dscnto` | `CMP_DOCUMT_DET.PCT_DSCNTO`, `HNR_DOCUMT_DET.PCT_DSCNTO` | Valor compartido de configuración. Por defecto `0`. |
 | `procurement.mapping.mto-dscnto` | `CMP_DOCUMT_DET.MTO_DSCNTO` | Default `0`. |
 | `procurement.mapping.pct-iva` | `CMP_DOCUMT_DET.PCT_IVA` | Default `19`. |
 
@@ -268,7 +268,7 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `MTO_TOTL_HNR` | `Documento.Monto_Total`. |
 | `MTO_RETN_HNR` | `Documento.Monto_IVA`. |
 | `MTO_NETO_HNR` | `Documento.Monto_Neto` (provisional). |
-| `A_IND_VIGE` | Nulo. Pendiente confirmar la regla de vigencia. |
+| `A_IND_VIGE` | `V` (vigente), con el mismo criterio de CMP. |
 | `FEC_COMPRB` | Nulo. Está disponible `Nomina.Cabecera.Fecha_Nomina`, que CMP usa para este campo. Falta confirmar la fecha de comprobante de HNR. |
 | `FEC_VNCCTA` | `Documento.Fecha_Vencimiento` mediante `ProcurementDateMapper`. |
 
@@ -288,11 +288,11 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `NUM_CANTDD` | `Conciliacion.Quantity`. |
 | `VAL_UNIT_MNDORG`, `MTO_MNDORG` | `Distribucion.Monto_Total` (provisional). |
 | `VAL_TIP_CAMBIO` | `procurement.mapping.val-tip-cambio` en cada línea, por defecto `1`. El mapper transmite el valor sin convertir importes. |
-| `PCT_DSCNTO` | Nulo. Pendiente confirmar significado y origen HNR. |
+| `PCT_DSCNTO` | `procurement.mapping.pct-dscnto` en cada línea, por defecto `0`. Se informa el valor sin calcular descuentos ni modificar los importes de Artikos. |
 | `MTO_TOT_ITEM` | `Distribucion.Monto_Total`. |
 | `PCT_RETN` | Nulo. El XML actual no informa el porcentaje. |
 | `MTO_RETN_ITEM` | `Distribucion.Monto_IVA`. |
-| `A_IND_VIGE` | Nulo. Pendiente confirmar la regla de vigencia. |
+| `A_IND_VIGE` | `V` (vigente) en todas las líneas. |
 
 CMP ya usa `Cod_Cta_Pago_Proveedor` para `CMP_DOCUMT.COD_CUENTA` y rechaza
 cuentas distintas. En HNR, una discrepancia o un dato ausente deja
@@ -308,7 +308,7 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
-- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, vigencia, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, `PCT_RETN` y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.

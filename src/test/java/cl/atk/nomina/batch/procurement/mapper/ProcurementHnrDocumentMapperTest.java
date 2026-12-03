@@ -66,6 +66,7 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(request.hnr().hnrDocumtDetRut()).isNull();
         assertThat(request.hnr().hnrDocumtDet()).hasSize(1);
         assertThat(header.codTipDocumt()).isEqualTo("BHE");
+        assertThat(header.aIndVige()).isEqualTo("V");
         String expectedGloss = "BHE/%d PROVEEDOR SINTETICO %d".formatted(9001 + index, 1 + index);
         assertThat(header.glsDocumt()).isEqualTo(expectedGloss);
         assertThat(header.codTipCuenta()).isNull();
@@ -82,6 +83,8 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(detail.numLinDochon()).isEqualTo(1);
         assertThat(detail.glsLinea()).isEqualTo(expectedGloss);
         assertThat(detail.valTipCambio()).isEqualTo(BigDecimal.ONE);
+        assertThat(detail.aIndVige()).isEqualTo("V");
+        assertThat(detail.pctDscnto()).isEqualTo(BigDecimal.ZERO);
         assertThat(detail.numCantdd()).isEqualTo(BigDecimal.ZERO);
         assertThat(detail.valUnitMndorg()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoMndorg()).isEqualTo(BigDecimal.valueOf(total));
@@ -119,9 +122,11 @@ class ProcurementHnrDocumentMapperTest {
 
     @ParameterizedTest
     @CsvSource({"2, 1, 2", "1, 3, 3"})
-    void emitsOneLineWithConfiguredExchangeRateForEveryDistribution(int conciliaciones, int distributions, int expectedLines) {
+    void emitsOneLineWithSharedConfigurationForEveryDistribution(int conciliaciones, int distributions, int expectedLines) {
         var configuredRate = new BigDecimal("7.1250");
+        var configuredDiscount = new BigDecimal("12.50");
         properties.setValTipCambio(configuredRate);
+        properties.setPctDscnto(configuredDiscount);
         var account = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO);
         List<DistribucionContable> items = Collections.nCopies(distributions, account);
         var source = conciliacion(BigDecimal.ZERO, items);
@@ -134,6 +139,8 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon)
                 .containsExactlyElementsOf(IntStream.rangeClosed(1, expectedLines).boxed().toList());
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::valTipCambio).containsOnly(configuredRate);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctDscnto).containsOnly(configuredDiscount);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::aIndVige).containsOnly("V");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::mtoTotItem).containsOnly(BigDecimal.TEN);
         verify(lookupService, times(expectedLines))
                 .resolveItemForDistribution("001", "HO", 6123004000L, "RET");
@@ -167,10 +174,13 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.codContbl()).isNull();
         assertThat(header.codCuenta()).isEqualTo("02154424000");
         assertThat(header.glsDocumt()).isEqualTo("BHE/9003 PROVEEDOR SINTETICO");
+        assertThat(header.aIndVige()).isEqualTo("V");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon).containsExactly(1, 2, 3, 4);
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::glsLinea)
                 .containsOnly("BHE/9003 PROVEEDOR SINTETICO");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::valTipCambio).containsOnly(BigDecimal.ONE);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctDscnto).containsOnly(BigDecimal.ZERO);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::aIndVige).containsOnly("V");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
                 .containsExactly("06123004000", "06123005000", "06123004000", "06123006000");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCcosto)

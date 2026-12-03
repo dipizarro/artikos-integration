@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProcurementHnrDocumentMapper {
 
+    private static final String ACTIVE = "V";
+
     private final ArtikosDocumentFamilyResolver familyResolver;
     private final ArtikosDocumentTypeMapper documentTypeMapper;
     private final ProcurementDocumentGlossMapper glossMapper;
@@ -76,8 +78,8 @@ public class ProcurementHnrDocumentMapper {
                 documento.montoTotal(),
                 documento.montoIva(),
                 documento.montoNeto(),
-                null, // Validity indicator and accounting date pending confirmation.
-                null,
+                ACTIVE,
+                null, // Accounting date pending confirmation.
                 dateMapper.toProcurementDate(documento.fechaVencimiento()));
 
         List<ProcurementHnrDocumtDetRequest> details = new ArrayList<>();
@@ -115,11 +117,11 @@ public class ProcurementHnrDocumentMapper {
                 distribution.montoTotal(),
                 distribution.montoTotal(),
                 properties.getValTipCambio(),
-                null, // Discount percentage has no confirmed source.
+                properties.getPctDscnto(),
                 distribution.montoTotal(),
                 null, // Withholding percentage is not reported by Artikos.
                 distribution.montoIva(),
-                null);
+                ACTIVE);
     }
 
     private <T> T commonValue(
