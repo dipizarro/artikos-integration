@@ -55,6 +55,7 @@ class ProcurementHnrIntegrationTest {
             assertThat(root.path("CMP").isNull()).isTrue();
             assertThat(hnr.path("HNR_DOCUMT_DET_RUT").isNull()).isTrue();
             assertThat(header.path("COD_TIP_DOCUMT").asText()).isEqualTo("BHE");
+            assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9001 PROVEEDOR SINTETICO 1");
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9001);
             assertThat(header.path("FEC_COMPRB").isNull()).isTrue();
             assertThat(header.path("MTO_TOTL_HNR").asInt()).isEqualTo(8000);
@@ -67,6 +68,8 @@ class ProcurementHnrIntegrationTest {
                 assertThat(line.path("NUM_CANTDD").asInt()).isZero();
                 assertThat(line.path("MTO_TOT_ITEM").asInt()).isEqualTo(8000);
                 assertThat(line.path("VAL_UNIT_MNDORG").asInt()).isEqualTo(8000);
+                assertThat(line.path("VAL_TIP_CAMBIO").isNumber()).isTrue();
+                assertThat(line.path("VAL_TIP_CAMBIO").asInt()).isEqualTo(1);
                 assertThat(line.path("PCT_RETN").isNull()).isTrue();
             }
         }).andRespond(withSuccess("{\"statusCode\":0,\"message\":\"OK\"}", MediaType.APPLICATION_JSON));
@@ -76,6 +79,7 @@ class ProcurementHnrIntegrationTest {
             var line = hnr.path("HNR_DOCUMT_DET").get(0);
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9002);
             assertThat(header.path("COD_TIP_DOCUMT").asText()).isEqualTo("BHE");
+            assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9002 PROVEEDOR SINTETICO 2");
             assertThat(line.path("GLS_LINEA").asText()).isEqualTo("BHE/9002 PROVEEDOR SINTETICO 2");
             assertThat(header.path("MTO_RETN_HNR").asInt()).isEqualTo(44985);
             assertThat(header.path("MTO_NETO_HNR").asInt()).isEqualTo(294985);

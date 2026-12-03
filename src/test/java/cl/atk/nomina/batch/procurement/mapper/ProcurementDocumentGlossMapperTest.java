@@ -24,6 +24,15 @@ class ProcurementDocumentGlossMapperTest {
                 .isEqualTo("BHE/37503 ABCDEFGHIJKLMNOPQRS");
     }
 
+    @Test
+    void truncatesDocumentGlossAtFortyCharactersAndStripsTrailingSpace() {
+        assertThat(mapper.toDocumentGloss("BHE", document("37503", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")))
+                .isEqualTo("BHE/37503 ABCDEFGHIJKLMNOPQRSTUVWXYZ1234").hasSize(40);
+        assertThat(mapper.toDocumentGloss("BHE", document("37503", "ABCDEFGHIJKLMNOPQRSTUVWXYZ123 4")))
+                .isEqualTo("BHE/37503 ABCDEFGHIJKLMNOPQRSTUVWXYZ123");
+        assertThat(mapper.toDocumentGloss("BHE", document("4", null))).isEqualTo("BHE/4");
+    }
+
     private DocumentoContable document(String number, String supplier) {
         return new DocumentoContable(null, null, supplier, null, null, null, number, null, null,
                 null, null, null, null, null, null, null, null,

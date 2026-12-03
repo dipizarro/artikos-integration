@@ -144,7 +144,7 @@ Aunque Artikos trae `Tipo_Documento` y `Tipo_ERP`, para esta integracion la raiz
 | --- | --- | --- |
 | `procurement.mapping.document-type` | Raiz `COD_TIP_DOCUMT` | Default `CMP`. |
 | `procurement.mapping.cod-sistem` | Filtro lookup ASI | Default `CM`. El valor enviado en `CMP_DOCUMT.COD_SISTEM` sale desde `GRL_MAE_ITEM_DET.COD_SISTEM`. |
-| `procurement.mapping.val-tip-cambio` | `CMP_DOCUMT_DET.VAL_TIP_CAMBIO` | Default `1`. |
+| `procurement.mapping.val-tip-cambio` | `CMP_DOCUMT_DET.VAL_TIP_CAMBIO`, `HNR_DOCUMT_DET.VAL_TIP_CAMBIO` | Valor compartido de configuración. Por defecto `1`. |
 | `procurement.mapping.pct-dscnto` | `CMP_DOCUMT_DET.PCT_DSCNTO` | Default `0`. |
 | `procurement.mapping.mto-dscnto` | `CMP_DOCUMT_DET.MTO_DSCNTO` | Default `0`. |
 | `procurement.mapping.pct-iva` | `CMP_DOCUMT_DET.PCT_IVA` | Default `19`. |
@@ -223,11 +223,12 @@ En #34 se confirmó que el catálogo de `ArtikosDocumentTypeMapper` homologa
 el tipo de esa fuente porque `Tipo_ERP` puede venir vacío. La raíz del JSON
 sigue informando la familia `HNR`. CMP mantiene la homologación desde `Tipo_ERP`.
 
-La glosa de línea HNR usa el mismo formateador que CMP,
+Las glosas HNR de cabecera y línea usan el mismo formateador que CMP,
 `ProcurementDocumentGlossMapper`. Recibe el tipo homologado y compone
-`TIPO_HOMOLOGADO/NUMERO_DOCUMENTO PROVEEDOR` para todas las líneas, incluso
-con `ItemDescription` vacío. Se conservan el tratamiento de nulos, el límite
-de 30 caracteres y el recorte de espacios finales. Ejemplos de glosa HNR
+`TIPO_HOMOLOGADO/NUMERO_DOCUMENTO PROVEEDOR` también cuando `Observacion` o
+`ItemDescription` vienen vacíos. Aplica el tratamiento existente de nulos,
+el recorte de espacios finales y los límites de 40 caracteres en cabecera
+y 30 por línea. Ejemplos de glosa HNR
 `BHE/37503 PROVEEDOR EJEMPLO` para 885 y `BHE/4 PROVEEDOR EJEMPLO` para 886.
 
 `ProcurementHnrDocumentMapper.toHnrDocumentRequest` construye un payload por
@@ -263,7 +264,7 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `COD_CUENTA` | Candidato de homologación de cabecera. Toma `Distribucion.Cod_Cta_Pago_Proveedor` como texto cuando todas las distribuciones informan exactamente la misma cuenta. Queda nulo si falta un valor o hay cuentas distintas. |
 | `COD_TIP_CUENTA` | Nulo. Falta confirmar el tipo asociado a la cuenta de pago de cabecera. ITEM_DET devuelve el tipo de cuenta del ítem de cada distribución. |
 | `FEC_EMIDCM` | `Documento.Fecha_Emision` mediante `ProcurementDateMapper`. |
-| `GLS_DOCUMT` | `Documento.Observacion`, si viene informada. |
+| `GLS_DOCUMT` | Tipo homologado, `Documento.Numero_Documento` y `Documento.Proveedor`, con el formateador compartido y un máximo de 40 caracteres. |
 | `MTO_TOTL_HNR` | `Documento.Monto_Total`. |
 | `MTO_RETN_HNR` | `Documento.Monto_IVA`. |
 | `MTO_NETO_HNR` | `Documento.Monto_Neto` (provisional). |
@@ -286,7 +287,8 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `GLS_LINEA` | Tipo homologado de la cabecera, `Documento.Numero_Documento` y `Documento.Proveedor`, con el formateador compartido. |
 | `NUM_CANTDD` | `Conciliacion.Quantity`. |
 | `VAL_UNIT_MNDORG`, `MTO_MNDORG` | `Distribucion.Monto_Total` (provisional). |
-| `VAL_TIP_CAMBIO`, `PCT_DSCNTO` | Nulos. Pendiente confirmar significado y origen HNR. |
+| `VAL_TIP_CAMBIO` | `procurement.mapping.val-tip-cambio` en cada línea, por defecto `1`. El mapper transmite el valor sin convertir importes. |
+| `PCT_DSCNTO` | Nulo. Pendiente confirmar significado y origen HNR. |
 | `MTO_TOT_ITEM` | `Distribucion.Monto_Total`. |
 | `PCT_RETN` | Nulo. El XML actual no informa el porcentaje. |
 | `MTO_RETN_ITEM` | `Distribucion.Monto_IVA`. |
@@ -306,7 +308,7 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
-- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, vigencia, tipo de cambio, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, vigencia, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.

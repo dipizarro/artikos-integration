@@ -72,7 +72,7 @@ public class ProcurementHnrDocumentMapper {
                 textOrNull(commonValue(distributions, source -> source.distribucion().codCtaPagoProveedor())),
                 null, // Header account type pending confirmation.
                 fechaEmision,
-                textOrNull(documento.observacion()),
+                glossMapper.toDocumentGloss(documentType, documento),
                 documento.montoTotal(),
                 documento.montoIva(),
                 documento.montoNeto(),
@@ -114,8 +114,8 @@ public class ProcurementHnrDocumentMapper {
                 source.conciliacion().quantity(),
                 distribution.montoTotal(),
                 distribution.montoTotal(),
-                null, // Exchange rate and discount percentage have no confirmed source.
-                null,
+                properties.getValTipCambio(),
+                null, // Discount percentage has no confirmed source.
                 distribution.montoTotal(),
                 null, // Withholding percentage is not reported by Artikos.
                 distribution.montoIva(),

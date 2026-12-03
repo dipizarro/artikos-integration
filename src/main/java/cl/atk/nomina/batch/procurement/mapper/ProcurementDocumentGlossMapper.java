@@ -11,7 +11,11 @@ public class ProcurementDocumentGlossMapper {
     private static final int GLS_LINEA_MAX_LENGTH = 30;
 
     public String toDocumentGloss(DocumentoContable documento) {
-        return documentGloss(documento.tipoErp(), documento, GLS_DOCUMT_MAX_LENGTH);
+        return toDocumentGloss(documento.tipoErp(), documento);
+    }
+
+    public String toDocumentGloss(String documentType, DocumentoContable documento) {
+        return documentGloss(documentType, documento, GLS_DOCUMT_MAX_LENGTH);
     }
 
     public String toLineGloss(String documentType, DocumentoContable documento) {
