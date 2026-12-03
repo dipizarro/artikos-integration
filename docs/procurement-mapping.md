@@ -44,7 +44,7 @@ Reglas nuevas:
 - `CMP_DOCUMT.CODIGO_REC_IVA` se obtiene desde `USO_IVA`; valores permitidos `U`, `R`, `N`; si viene vacio, default `U`.
 - `CMP_DOCUMT.COD_MONEDA` se obtiene desde `GRL_MAE_ITEM_DET.COD_MONEDA`.
 - `CMP_DOCUMT_DET.NUM_CANTDD` se obtiene desde `Conciliacion.Quantity`; si el tag no viene, se usa `1`.
-- `CMP_DOCUMT_DET.GLS_LINEA` se arma con `Tipo_ERP + " " + Proveedor`.
+- `CMP_DOCUMT_DET.GLS_LINEA` se arma como `Tipo_ERP/Numero_Documento Proveedor`.
 - Cada distribucion consulta `GRL_MAE_ITEM_DET` por `COD_CUENTA`, `COD_SISTEM=CM` y `COD_IMPSTO`. Si `Monto_Neto > 0`, `COD_IMPSTO=IVA`; si `Monto_Neto = 0`, `COD_IMPSTO=EXE`. Luego valida el maestro vigente en `GRL_MAE_ITEM` usando `COD_EMPRES`, `NUM_PERIODO` y `GRL_COD_ITEM` devueltos por el detalle.
 - Si las lineas devuelven distintos `COD_CONTBL`, el mapper falla con `ProcurementMappingException`.
 
@@ -128,7 +128,7 @@ Aunque Artikos trae `Tipo_Documento` y `Tipo_ERP`, para esta integracion la raiz
 | `Documento.Monto_Total` | `CMP_DOCUMT.MTO_TOT_DOCDIG` | Valor directo, `0` si viene nulo. |
 | `Documento.Numero_Documento` | `CMP_DOCUMT.NUM_FOL_DOCUMT` | Valor numerico del folio/documento. |
 | `Documento.Tipo_ERP` | `CMP_DOCUMT.COD_TIP_DOCUMT` | Se normaliza via `ArtikosDocumentTypeMapper`. Ejemplo `33` -> `FEC`; si ya viene `FEC`, se envia `FEC`. |
-| `Documento.Tipo_ERP + Documento.Proveedor` | `CMP_DOCUMT.GLS_DOCUMT`, `CMP_DOCUMT_DET.GLS_LINEA` | Ejemplo `FEC DIMERC S.A.`. |
+| `Documento.Tipo_ERP`, `Documento.Numero_Documento`, `Documento.Proveedor` | `CMP_DOCUMT.GLS_DOCUMT`, `CMP_DOCUMT_DET.GLS_LINEA` | Ejemplo `33/2 DIMERC S.A.`. Usa el `Tipo_ERP` original y limita cabecera y línea a 40 y 30 caracteres, respectivamente. |
 | `Conciliacion.Quantity` | `CMP_DOCUMT_DET.NUM_CANTDD` | Valor directo; si no viene, default `1`. |
 | `Distribucion.Cod_CuentaContable` | `CMP_DOCUMT.COD_CUENTA` | Primera cuenta contable disponible en distribuciones. |
 | `Distribucion.Cod_CuentaContable` | `CMP_DOCUMT_DET.COD_CUENTA` | Valor directo por linea; requerido por `ASI.CMP_DOCUMT_DET`. |
@@ -218,6 +218,18 @@ nullable mientras Artikos no informe un valor.
 impuesto de su configuracion; CMP conserva su sistema existente y
 `ProcurementTaxTypeResolver` (IVA/EXE). `ResolvedDistribution` no cambia.
 
+En #34 se confirmó que el catálogo de `ArtikosDocumentTypeMapper` homologa
+`885 → BHE` y `886 → BHE` a partir de `Documento.Tipo_Documento`. HNR toma
+el tipo de esa fuente porque `Tipo_ERP` puede venir vacío. La raíz del JSON
+sigue informando la familia `HNR`. CMP mantiene la homologación desde `Tipo_ERP`.
+
+La glosa de línea HNR usa el mismo formateador que CMP,
+`ProcurementDocumentGlossMapper`. Recibe el tipo homologado y compone
+`TIPO_HOMOLOGADO/NUMERO_DOCUMENTO PROVEEDOR` para todas las líneas, incluso
+con `ItemDescription` vacío. Se conservan el tratamiento de nulos, el límite
+de 30 caracteres y el recorte de espacios finales. Ejemplos de glosa HNR
+`BHE/37503 PROVEEDOR EJEMPLO` para 885 y `BHE/4 PROVEEDOR EJEMPLO` para 886.
+
 `ProcurementHnrDocumentMapper.toHnrDocumentRequest` construye un payload por
 documento 885 o 886 para validar el contrato. Cada distribucion genera una
 linea, aunque comparta cuenta y centro de costo con otra. El resolver conserva
@@ -240,7 +252,7 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 
 | `HNR_DOCUMT` | Origen |
 |---|---|
-| `COD_TIP_DOCUMT` | Nulo. Pendiente homologacion interna BH/BHE. |
+| `COD_TIP_DOCUMT` | `BHE` para `Documento.Tipo_Documento` 885 o 886, mediante `ArtikosDocumentTypeMapper`. |
 | `COD_EMPRES` | `Nomina.Cabecera.Msg_To` mediante `ArtikosCompanyMapper`. |
 | `NUM_PERIODO` | Periodo de ITEM_DET si coincide entre todas las lineas. Nulo si difiere. |
 | `NUM_RUT` | Parte numerica de `Documento.Rut_Proveedor` mediante `RutUtils`. |
@@ -271,7 +283,7 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `COD_CUENTA` | `Distribucion.Cod_CuentaContable`, como texto. Solo el lookup convierte el codigo a numero. |
 | `COD_TIP_CUENTA`, `COD_CONTBL`, `COD_MONEDA`, `COD_TIP_UNID` | Tipo de cuenta de item, codigo contable, moneda y unidad de ITEM_DET. |
 | `FEC_EMIDCM` | Fecha de emision del documento mediante `ProcurementDateMapper`. |
-| `GLS_LINEA` | `Distribucion.ItemDescription`, si viene informada. |
+| `GLS_LINEA` | Tipo homologado de la cabecera, `Documento.Numero_Documento` y `Documento.Proveedor`, con el formateador compartido. |
 | `NUM_CANTDD` | `Conciliacion.Quantity`. |
 | `VAL_UNIT_MNDORG`, `MTO_MNDORG` | `Distribucion.Monto_Total` (provisional). |
 | `VAL_TIP_CAMBIO`, `PCT_DSCNTO` | Nulos. Pendiente confirmar significado y origen HNR. |
@@ -294,7 +306,7 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
-- Si acepta nulos en el código interno BH/BHE, `HNR_DOCUMT_DET_RUT`, vigencia, tipo de cambio, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, vigencia, tipo de cambio, descuento y porcentaje, y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.

@@ -73,19 +73,21 @@ contrastar también sus líneas e importes con los registros almacenados.
 | Caso automatizado | Resultado esperado |
 |---|---|
 | Preview 885, 886 y multidistribución | JSON mapeado, sin invocar al cliente HTTP. |
+| Tipo documental y glosa HNR | 885 y 886 informan `BHE` en cabecera y una glosa de hasta 30 caracteres en cada línea, aun con `Tipo_ERP` e `ItemDescription` vacíos. La raíz informa `HNR`. |
 | HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
 | HNR en el batch | El flag general selecciona el procesador real o simulado. Con `dryRun`, el batch usa la simulación. |
 | HTTP mock de aceptación, rechazo, duplicado y 500 | OK, NOK, OK idempotente y error técnico bajo la política existente. |
 | Contrato HTTP y NOMFACTRES | Líneas completas, valores originales con ceros y nulos, folios y conteos OK/NOK. |
 
-La regresión completa del #34 con la habilitación compartida se ejecutó con
-`mvn -B clean verify` y Java 17. Las 262 pruebas aprobaron, incluidas las tres
-comparaciones de JSON CMP completo, y el build generó el JAR.
+La regresión completa del #34 con la corrección de tipo y glosa se ejecutó con
+`mvn -B clean verify` y Java 17. Las 271 pruebas aprobaron, incluidas las tres
+comparaciones de JSON CMP completo, y el build generó el JAR. Esta ejecución
+usó ASI y HTTP simulados para HNR. La repetición en fábrica queda pendiente.
 
 - [ ] Inspeccionar el payload de 885 y 886 con datos QA autorizados y cuentas homologadas.
-- [ ] Registrar aceptaciones y rechazos del POST en QA.
+- [ ] Repetir las pruebas de fábrica con el tipo BHE y las glosas corregidas. Registrar aceptaciones y rechazos del POST en QA.
 - [ ] Confirmar cabecera, detalles y duplicidad con consultas ASI QA.
 - [ ] Ejecutar batch local y conservar evidencia sanitizada del NOMFACTRES local.
-- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB`, BH/BHE, `HNR_DOCUMT_DET_RUT` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
+- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB`, `HNR_DOCUMT_DET_RUT` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [ ] Confirmar en #32 la semántica de neto/líquido y en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.

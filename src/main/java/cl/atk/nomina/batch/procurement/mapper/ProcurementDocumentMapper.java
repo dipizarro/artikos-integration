@@ -15,7 +15,6 @@ import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver.ResolvedDistribution;
-import cl.atk.nomina.batch.shared.util.StringSanitizer;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,13 +24,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProcurementDocumentMapper {
 
-    private static final int GLS_DOCUMT_MAX_LENGTH = 40;
-    private static final int GLS_LINEA_MAX_LENGTH = 30;
-
     private final ProcurementMappingProperties properties;
     private final ProcurementMappingValidator validator;
     private final ProcurementDateMapper dateMapper;
     private final ArtikosDocumentTypeMapper documentTypeMapper;
+    private final ProcurementDocumentGlossMapper glossMapper;
     private final ArtikosCompanyMapper companyMapper;
     private final ProcurementUsoIvaMapper usoIvaMapper;
     private final ProcurementDistributionResolver distributionResolver;
@@ -44,6 +41,7 @@ public class ProcurementDocumentMapper {
             ProcurementMappingValidator validator,
             ProcurementDateMapper dateMapper,
             ArtikosDocumentTypeMapper documentTypeMapper,
+            ProcurementDocumentGlossMapper glossMapper,
             ArtikosCompanyMapper companyMapper,
             ProcurementUsoIvaMapper usoIvaMapper,
             ProcurementDistributionResolver distributionResolver,
@@ -54,6 +52,7 @@ public class ProcurementDocumentMapper {
         this.validator = validator;
         this.dateMapper = dateMapper;
         this.documentTypeMapper = documentTypeMapper;
+        this.glossMapper = glossMapper;
         this.companyMapper = companyMapper;
         this.usoIvaMapper = usoIvaMapper;
         this.distributionResolver = distributionResolver;
@@ -129,7 +128,7 @@ public class ProcurementDocumentMapper {
                 codContbl,
                 firstLookup.codMoneda(),
                 fechaEmision,
-                documentGloss(documento, GLS_DOCUMT_MAX_LENGTH),
+                glossMapper.toDocumentGloss(documento),
                 fechaComprobante,
                 zeroIfNull(documento.montoNeto()),
                 zeroIfNull(documento.montoExento()),
@@ -157,7 +156,7 @@ public class ProcurementDocumentMapper {
                     distribucion.codCentroCosto(),
                     requiredText(distribucion.codCuentaContable(), "DistribucionContable.codCuentaContable"),
                     lookup.codTipCuenta(),
-                    documentGloss(documento, GLS_LINEA_MAX_LENGTH),
+                    glossMapper.toLineGloss(documento.tipoErp(), documento),
                     quantityOrDefault(source.conciliacion()),
                     zeroIfNull(unitValue),
                     zeroIfNull(unitValue),
@@ -208,15 +207,6 @@ public class ProcurementDocumentMapper {
                         "Missing Artikos field for Procurement mapping: DistribucionContable.codCtaPagoProveedor"));
     }
 
-    private String documentGloss(DocumentoContable documento, int maxLength) {
-        return StringSanitizer.truncate(
-                "%s/%s %s".formatted(
-                        safe(documento.tipoErp()),
-                        safe(documento.numeroDocumento()),
-                        safe(documento.proveedor())).trim(),
-                maxLength).stripTrailing();
-    }
-
     private String requiredText(String value, String fieldName) {
         if (isBlank(value)) {
             throw new ProcurementMappingException("Missing Artikos field for Procurement mapping: " + fieldName);
@@ -249,10 +239,6 @@ public class ProcurementDocumentMapper {
 
     private BigDecimal quantityOrDefault(Conciliacion conciliacion) {
         return conciliacion.quantity() == null ? BigDecimal.ONE : conciliacion.quantity();
-    }
-
-    private String safe(String value) {
-        return value == null ? "" : value;
     }
 
     private boolean isBlank(String value) {

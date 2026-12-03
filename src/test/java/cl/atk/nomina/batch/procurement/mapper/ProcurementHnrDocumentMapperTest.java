@@ -26,6 +26,7 @@ import cl.atk.nomina.batch.service.NominaXmlParserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -41,7 +42,8 @@ class ProcurementHnrDocumentMapperTest {
     private final ProcurementMappingProperties properties = new ProcurementMappingProperties();
     private final ArtikosDocumentFamilyResolver familyResolver = new ArtikosDocumentFamilyResolver();
     private final ProcurementHnrDocumentMapper mapper = new ProcurementHnrDocumentMapper(
-            familyResolver, new ArtikosCompanyMapper(), new ProcurementDateMapper(),
+            familyResolver, new ArtikosDocumentTypeMapper(), new ProcurementDocumentGlossMapper(),
+            new ArtikosCompanyMapper(), new ProcurementDateMapper(),
             new ProcurementDistributionResolver(properties, taxTypeResolver, lookupService, familyResolver), properties);
     private final Nomina nomina = parse("hnr-synthetic-v2.xml");
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -58,11 +60,13 @@ class ProcurementHnrDocumentMapperTest {
         var detail = request.hnr().hnrDocumtDet().get(0);
 
         assertThat(document.tipoDocumento()).isEqualTo(type);
+        assertThat(document.tipoErp()).isEmpty();
         assertThat(request.codTipDocumt()).isEqualTo("HNR");
         assertThat(request.cmp()).isNull();
         assertThat(request.hnr().hnrDocumtDetRut()).isNull();
         assertThat(request.hnr().hnrDocumtDet()).hasSize(1);
-        assertThat(header.codTipDocumt()).isNull();
+        assertThat(header.codTipDocumt()).isEqualTo("BHE");
+        assertThat(header.glsDocumt()).isEqualTo(document.observacion());
         assertThat(header.codTipCuenta()).isNull();
         assertThat(header.codCuenta()).isEqualTo("2154424000");
         assertThat(header.codEmpres()).isEqualTo("001");
@@ -75,6 +79,7 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.mtoNetoHnr()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(header.mtoRetnHnr()).isEqualTo(BigDecimal.valueOf(retention));
         assertThat(detail.numLinDochon()).isEqualTo(1);
+        assertThat(detail.glsLinea()).isEqualTo("BHE/%d PROVEEDOR SINTETICO %d".formatted(9001 + index, 1 + index));
         assertThat(detail.numCantdd()).isEqualTo(BigDecimal.ZERO);
         assertThat(detail.valUnitMndorg()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoMndorg()).isEqualTo(BigDecimal.valueOf(total));
@@ -85,6 +90,26 @@ class ProcurementHnrDocumentMapperTest {
         verifyNoMoreInteractions(lookupService);
         verifyNoInteractions(taxTypeResolver);
         checkExample(type, request);
+    }
+
+    @Test
+    void constructsLineGlossWithEmptyItemDescription() throws IOException {
+        var source = new ClassPathResource("samples/hnr-synthetic-v2.xml");
+        var xml = source.getContentAsString(StandardCharsets.UTF_8)
+                .replace("<ItemDescription>Servicio sintetico</ItemDescription>", "<ItemDescription/>")
+                .replace("<Numero_Documento>9001</Numero_Documento>", "<Numero_Documento>37503</Numero_Documento>")
+                .replace("<Proveedor>PROVEEDOR SINTETICO 1</Proveedor>", "<Proveedor>PROVEEDOR EJEMPLO</Proveedor>");
+        var parsed = new NominaXmlParserService(source).parseFromString(xml);
+        var document = parsed.documentos().get(0);
+        assertThat(document.conciliaciones().get(0).distribuciones().get(0).itemDescription()).isEmpty();
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+
+        var request = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document);
+
+        assertThat(request.hnr().hnrDocumtDet()).singleElement()
+                .extracting(ProcurementHnrDocumtDetRequest::glsLinea)
+                .isEqualTo("BHE/37503 PROVEEDOR EJEMPLO");
     }
 
     @ParameterizedTest
@@ -133,6 +158,8 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.codContbl()).isNull();
         assertThat(header.codCuenta()).isEqualTo("02154424000");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon).containsExactly(1, 2, 3, 4);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::glsLinea)
+                .containsOnly("BHE/9003 PROVEEDOR SINTETICO");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
                 .containsExactly("06123004000", "06123005000", "06123004000", "06123006000");
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCcosto)

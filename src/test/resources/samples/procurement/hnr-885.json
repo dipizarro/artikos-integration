@@ -3,7 +3,7 @@
   "CMP" : null,
   "HNR" : {
     "HNR_DOCUMT" : {
-      "COD_TIP_DOCUMT" : null,
+      "COD_TIP_DOCUMT" : "BHE",
       "COD_EMPRES" : "001",
       "NUM_PERIODO" : 2026,
       "NUM_RUT" : 10000001,
@@ -40,7 +40,7 @@
       "COD_MONEDA" : "CLP",
       "COD_TIP_UNID" : "UN",
       "FEC_EMIDCM" : "2026-11-25",
-      "GLS_LINEA" : "Servicio sintetico",
+      "GLS_LINEA" : "BHE/9001 PROVEEDOR SINTETICO 1",
       "NUM_CANTDD" : 0,
       "VAL_UNIT_MNDORG" : 8000,
       "MTO_MNDORG" : 8000,

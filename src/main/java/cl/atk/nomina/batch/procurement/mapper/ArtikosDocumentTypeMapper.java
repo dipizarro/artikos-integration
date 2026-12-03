@@ -28,18 +28,29 @@ public class ArtikosDocumentTypeMapper {
             Map.entry("OC", "OC"),
             Map.entry("NDC", "NDC"),
             Map.entry("ECC", "ECC"));
+    private static final Map<String, String> HNR_DOCUMENT_TYPES = Map.of(
+            "885", "BHE",
+            "886", "BHE");
 
     public String toProcurementDocumentType(String tipoErp) {
         LOGGER.info("PROCUREMENT MAPPING CHECK - FIX_VERSION={} - tipoErp={}",
                 FIX_VERSION, tipoErp);
-        if (tipoErp == null || tipoErp.isBlank()) {
-            throw new ProcurementMappingException("Missing Artikos field for Procurement mapping: DocumentoContable.tipoErp");
+        return resolve(tipoErp, DOCUMENT_TYPES, "tipoErp", "Tipo_ERP");
+    }
+
+    public String toProcurementHnrDocumentType(String tipoDocumento) {
+        return resolve(tipoDocumento, HNR_DOCUMENT_TYPES, "tipoDocumento", "Tipo_Documento");
+    }
+
+    private String resolve(String value, Map<String, String> types, String field, String xmlField) {
+        if (value == null || value.isBlank()) {
+            throw new ProcurementMappingException("Missing Artikos field for Procurement mapping: DocumentoContable." + field);
         }
 
-        String normalized = tipoErp.trim().toUpperCase();
-        String mapped = DOCUMENT_TYPES.get(normalized);
+        String normalized = value.trim().toUpperCase();
+        String mapped = types.get(normalized);
         if (mapped == null) {
-            throw new ProcurementMappingException("Unsupported Artikos Tipo_ERP for Procurement mapping: " + tipoErp);
+            throw new ProcurementMappingException("Unsupported Artikos " + xmlField + " for Procurement mapping: " + value);
         }
         return mapped;
     }

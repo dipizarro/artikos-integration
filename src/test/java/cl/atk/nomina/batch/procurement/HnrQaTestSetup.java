@@ -15,6 +15,7 @@ import cl.atk.nomina.batch.procurement.mapper.ArtikosDocumentFamilyResolver;
 import cl.atk.nomina.batch.procurement.mapper.ArtikosDocumentTypeMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDateMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver;
+import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentGlossMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementHnrDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementMappingValidator;
@@ -52,9 +53,11 @@ public class HnrQaTestSetup {
         var company = new ArtikosCompanyMapper();
         var date = new ProcurementDateMapper();
         var distribution = new ProcurementDistributionResolver(properties, new ProcurementTaxTypeResolver(), lookup, family);
-        var hnrMapper = new ProcurementHnrDocumentMapper(family, company, date, distribution, properties);
+        var typeMapper = new ArtikosDocumentTypeMapper();
+        var glossMapper = new ProcurementDocumentGlossMapper();
+        var hnrMapper = new ProcurementHnrDocumentMapper(family, typeMapper, glossMapper, company, date, distribution, properties);
         return new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(), date,
-                new ArtikosDocumentTypeMapper(), company, new ProcurementUsoIvaMapper(), distribution, family, guard, hnrMapper);
+                typeMapper, glossMapper, company, new ProcurementUsoIvaMapper(), distribution, family, guard, hnrMapper);
     }
 
     public NominaXmlParserService parser() {

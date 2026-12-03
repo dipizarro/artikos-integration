@@ -139,7 +139,8 @@ class ProcurementHnrPreparationTest {
         var distributionResolver = new ProcurementDistributionResolver(properties, taxResolver, lookup,
                 new ArtikosDocumentFamilyResolver());
         var mapper = new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(),
-                new ProcurementDateMapper(), new ArtikosDocumentTypeMapper(), new ArtikosCompanyMapper(),
+                new ProcurementDateMapper(), new ArtikosDocumentTypeMapper(), new ProcurementDocumentGlossMapper(),
+                new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(), distributionResolver, new ArtikosDocumentFamilyResolver(),
                 setup.guard, mock(ProcurementHnrDocumentMapper.class));
         var client = mock(ProcurementClient.class);

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ArtikosDocumentTypeMapperTest {
 
@@ -29,10 +31,25 @@ class ArtikosDocumentTypeMapperTest {
         assertThat(mapper.toProcurementDocumentType("efe")).isEqualTo("EFE");
     }
 
-    @Test
-    void rejectsUnsupportedDocumentType() {
-        assertThatThrownBy(() -> mapper.toProcurementDocumentType("XX"))
+    @ParameterizedTest
+    @ValueSource(strings = {"XX", "885", "886"})
+    void rejectsUnsupportedErpType(String tipoErp) {
+        assertThatThrownBy(() -> mapper.toProcurementDocumentType(tipoErp))
                 .isInstanceOf(ProcurementMappingException.class)
                 .hasMessageContaining("Unsupported Artikos Tipo_ERP");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"885", "886"})
+    void mapsHnrDocumentTypesToBhe(String tipoDocumento) {
+        assertThat(mapper.toProcurementHnrDocumentType(tipoDocumento)).isEqualTo("BHE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"999", "33"})
+    void rejectsUnsupportedHnrDocumentType(String tipoDocumento) {
+        assertThatThrownBy(() -> mapper.toProcurementHnrDocumentType(tipoDocumento))
+                .isInstanceOf(ProcurementMappingException.class)
+                .hasMessageContaining("Unsupported Artikos Tipo_Documento");
     }
 }

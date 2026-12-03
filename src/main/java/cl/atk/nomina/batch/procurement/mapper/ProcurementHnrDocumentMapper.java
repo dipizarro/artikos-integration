@@ -21,6 +21,8 @@ import org.springframework.stereotype.Component;
 public class ProcurementHnrDocumentMapper {
 
     private final ArtikosDocumentFamilyResolver familyResolver;
+    private final ArtikosDocumentTypeMapper documentTypeMapper;
+    private final ProcurementDocumentGlossMapper glossMapper;
     private final ArtikosCompanyMapper companyMapper;
     private final ProcurementDateMapper dateMapper;
     private final ProcurementDistributionResolver distributionResolver;
@@ -28,11 +30,15 @@ public class ProcurementHnrDocumentMapper {
 
     public ProcurementHnrDocumentMapper(
             ArtikosDocumentFamilyResolver familyResolver,
+            ArtikosDocumentTypeMapper documentTypeMapper,
+            ProcurementDocumentGlossMapper glossMapper,
             ArtikosCompanyMapper companyMapper,
             ProcurementDateMapper dateMapper,
             ProcurementDistributionResolver distributionResolver,
             ProcurementMappingProperties properties) {
         this.familyResolver = familyResolver;
+        this.documentTypeMapper = documentTypeMapper;
+        this.glossMapper = glossMapper;
         this.companyMapper = companyMapper;
         this.dateMapper = dateMapper;
         this.distributionResolver = distributionResolver;
@@ -45,6 +51,8 @@ public class ProcurementHnrDocumentMapper {
             throw new ProcurementMappingException("DocumentoContable must belong to the HNR family");
         }
 
+        String documentType = documentTypeMapper.toProcurementHnrDocumentType(documento.tipoDocumento());
+        String lineGloss = glossMapper.toLineGloss(documentType, documento);
         String codEmpres = companyMapper.resolveCodEmpres(profile, nomina);
         Long numRut = supplierRut(documento.rutProveedor());
         Long numDochon = documentNumber(documento.numeroDocumento());
@@ -52,7 +60,7 @@ public class ProcurementHnrDocumentMapper {
         List<ResolvedDistribution> distributions = distributionResolver.resolve(codEmpres, documento);
 
         ProcurementHnrDocumtRequest header = new ProcurementHnrDocumtRequest(
-                null, // Internal BH/BHE code pending confirmation.
+                documentType,
                 codEmpres,
                 commonValue(distributions, source -> source.lookup().numPeriodo()),
                 numRut,
@@ -74,7 +82,7 @@ public class ProcurementHnrDocumentMapper {
 
         List<ProcurementHnrDocumtDetRequest> details = new ArrayList<>();
         for (int index = 0; index < distributions.size(); index++) {
-            details.add(toDetail(index + 1, codEmpres, fechaEmision, distributions.get(index)));
+            details.add(toDetail(index + 1, codEmpres, fechaEmision, lineGloss, distributions.get(index)));
         }
         return new ProcurementDocumentRequest(
                 ProcurementDocumentFamily.HNR.name(), null,
@@ -82,7 +90,7 @@ public class ProcurementHnrDocumentMapper {
     }
 
     private ProcurementHnrDocumtDetRequest toDetail(
-            int line, String codEmpres, String fechaEmision, ResolvedDistribution source) {
+            int line, String codEmpres, String fechaEmision, String lineGloss, ResolvedDistribution source) {
         var distribution = source.distribucion();
         var lookup = source.lookup();
         return new ProcurementHnrDocumtDetRequest(
@@ -102,7 +110,7 @@ public class ProcurementHnrDocumentMapper {
                 lookup.codMoneda(),
                 lookup.codTipUnid(),
                 fechaEmision,
-                textOrNull(distribution.itemDescription()),
+                lineGloss,
                 source.conciliacion().quantity(),
                 distribution.montoTotal(),
                 distribution.montoTotal(),

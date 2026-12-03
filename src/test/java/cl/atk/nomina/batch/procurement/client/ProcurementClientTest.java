@@ -35,6 +35,7 @@ import cl.atk.nomina.batch.procurement.mapper.ProcurementDateMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementHnrDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver;
+import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentGlossMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementMappingValidator;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementUsoIvaMapper;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
@@ -273,6 +274,7 @@ class ProcurementClientTest {
                 new ProcurementMappingValidator(),
                 new ProcurementDateMapper(),
                 new ArtikosDocumentTypeMapper(),
+                new ProcurementDocumentGlossMapper(),
                 new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(),
                 new ProcurementDistributionResolver(mappingProperties(), new ProcurementTaxTypeResolver(), lookupService),

@@ -337,6 +337,7 @@ class ProcurementDocumentMapperTest {
                 new ProcurementMappingValidator(),
                 new ProcurementDateMapper(),
                 new ArtikosDocumentTypeMapper(),
+                new ProcurementDocumentGlossMapper(),
                 new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(),
                 new ProcurementDistributionResolver(properties, new ProcurementTaxTypeResolver(), lookupService),
