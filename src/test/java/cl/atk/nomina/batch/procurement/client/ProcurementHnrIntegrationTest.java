@@ -1,32 +1,59 @@
 package cl.atk.nomina.batch.procurement.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
+import cl.atk.nomina.batch.batch.processor.ArtikosNominaItemProcessor;
+import cl.atk.nomina.batch.batch.writer.ArtikosNominaResultItemWriter;
+import cl.atk.nomina.batch.domain.ControlNominaEntity;
+import cl.atk.nomina.batch.domain.ControlNominaStatus;
+import cl.atk.nomina.batch.domain.ResultadoDocumento;
+import cl.atk.nomina.batch.domain.artikos.ArtikosFetchedNomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosOperationConfig;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
+import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
 import cl.atk.nomina.batch.procurement.service.ProcurementDocumentProcessingService;
 import cl.atk.nomina.batch.procurement.service.ProcurementDuplicateDetector;
 import cl.atk.nomina.batch.procurement.service.ProcurementIntegrationService;
+import cl.atk.nomina.batch.repository.ControlNominaJpaRepository;
+import cl.atk.nomina.batch.service.BatchResultStore;
 import cl.atk.nomina.batch.service.ControlNominaCompanyResolver;
+import cl.atk.nomina.batch.service.ControlNominaService;
+import cl.atk.nomina.batch.service.NominaErrorPolicyService;
 import cl.atk.nomina.batch.service.NominaProcessingService;
+import cl.atk.nomina.batch.service.NominaReprocessingPolicyService;
 import cl.atk.nomina.batch.service.NominaResultXmlService;
+import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
+import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.batch.item.Chunk;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 class ProcurementHnrIntegrationTest {
@@ -130,6 +157,150 @@ class ProcurementHnrIntegrationTest {
         assertThat(result.get(1).status()).isEqualTo("NOK");
         assertThat(result.get(1).message()).startsWith("PROCUREMENT_TECHNICAL_ERROR").contains("httpStatus=500");
         server.verify();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+            "DUPLICATE, SUCCESS, 2, 0, OK",
+            "REJECTED, SUCCESS, 1, 1, NOK",
+            "MAPPING_ERROR, SUCCESS, 1, 1, NOK",
+            "TECHNICAL_ERROR, SUCCESS, 1, 1, NOK",
+            "SUCCESS, DUPLICATE, 2, 0, OK",
+            "DUPLICATE, DUPLICATE, 2, 0, OK",
+            "REJECTED, REJECTED, 0, 2, NOK"
+    })
+    void processesBothDocumentsAndWritesOneNomfactres(
+            DocumentOutcome first, DocumentOutcome second, int totalOk, int totalNok, ControlNominaStatus status) {
+        var nomina = setup.parser().parseSampleFile();
+        var profile = ArtikosProfileType.VIDA;
+        long jobId = 1L;
+        long payroll = nomina.cabecera().numeroNomina();
+        assertThat(nomina.documentos()).hasSize(2);
+        if (first == DocumentOutcome.MAPPING_ERROR) {
+            when(setup.lookup.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                    .thenThrow(new ProcurementMappingException("ITEM_DET sin homologar"))
+                    .thenReturn(new ProcurementItemLookupResult(
+                            "ITEM_HNR", "UN", "2", "1", "HO", 2026, "RET", "CLP", 6123004000L));
+        } else {
+            expectPost(9001, first);
+        }
+        expectPost(9002, second);
+
+        var repository = mock(ControlNominaJpaRepository.class);
+        var savedControl = new AtomicReference<ControlNominaEntity>();
+        when(repository.findByIdJobExecutionIdAndIdNumeroNomina(jobId, payroll))
+                .thenAnswer(invocation -> Optional.ofNullable(savedControl.get()));
+        when(repository.save(any(ControlNominaEntity.class))).thenAnswer(invocation -> {
+            ControlNominaEntity entity = invocation.getArgument(0);
+            savedControl.set(entity);
+            return entity;
+        });
+        var control = new ControlNominaService(repository);
+        var company = new ControlNominaCompanyResolver();
+        var errors = new NominaErrorPolicyService();
+        var resultStore = new BatchResultStore();
+        var soap = mock(ArtikosSoapClient.class);
+        var responseParser = mock(ArtikosGenericSoapResponseParser.class);
+        var config = new ArtikosOperationConfig();
+        config.setMsgCode("NOMFACTRES");
+        when(soap.resultadoNominaConfig(profile)).thenReturn(config);
+        var processing = new NominaProcessingService(documentProcessing(), null, new NominaResultXmlService(), company);
+        var processor = new ArtikosNominaItemProcessor(control, company, soap, responseParser, processing, errors,
+                new NominaReprocessingPolicyService(control), setup.source, setup.outbound, jobId, "false");
+        var writer = new ArtikosNominaResultItemWriter(soap, responseParser, control, company, errors,
+                resultStore, setup.source, setup.outbound, profile.name(), "false", jobId);
+
+        var result = processor.process(new ArtikosFetchedNomina(
+                profile, nomina, payroll, nomina.cabecera().tipoNomina(), 2, null, false));
+
+        assertThat(savedControl.get().getStatus()).isEqualTo(ControlNominaStatus.PROCESSING);
+        assertThat(result.documentos()).satisfiesExactly(
+                document -> assertDocument(document, first, "9000421", "10000001-K", "885", "8000"),
+                document -> assertDocument(document, second, "9000422", "10000002-8", "886", "294985"));
+        assertThat(result.totalDocuments()).isEqualTo(2);
+        assertThat(result.totalOk()).isEqualTo(totalOk);
+        assertThat(result.totalNok()).isEqualTo(totalNok);
+        assertThat(result.status()).isEqualTo(status.name());
+        assertThat(result.nomfactresXml()).containsOnlyOnce("<MsgCode>NOMFACTRES</MsgCode>")
+                .contains("<CantidadOK>" + totalOk + "</CantidadOK>",
+                        "<CantidadNOK>" + totalNok + "</CantidadNOK>",
+                        "<CantidadInformados>2</CantidadInformados>")
+                .containsOnlyOnce("<DocFolio>9000421</DocFolio>")
+                .containsOnlyOnce("<DocFolio>9000422</DocFolio>")
+                .containsSubsequence(
+                        nomfactresDocument("9000421", "10000001-K", "885", "8000", first.status),
+                        nomfactresDocument("9000422", "10000002-8", "886", "294985", second.status));
+
+        writer.write(new Chunk<>(result));
+
+        assertThat(resultStore.getNominaResults(jobId)).containsExactly(result);
+        assertThat(resultStore.getSummary(jobId).nomfactresGenerated()).isEqualTo(1);
+        assertThat(savedControl.get()).satisfies(entity -> {
+            assertThat(entity.getStatus()).isEqualTo(status);
+            assertThat(entity.getTotalDocuments()).isEqualTo(2);
+            assertThat(entity.getTotalOk()).isEqualTo(totalOk);
+            assertThat(entity.getTotalNok()).isEqualTo(totalNok);
+            assertThat(entity.getTotalConciliaciones()).isEqualTo(result.totalConciliaciones());
+            assertThat(entity.getTotalDistribuciones()).isEqualTo(result.totalDistribuciones());
+            assertThat(entity.getErrorMessage()).isEqualTo(result.errorMessage());
+        });
+        verify(repository, times(2)).save(any(ControlNominaEntity.class));
+        verify(soap, never()).confirmNominaRawXml(any(), any(), any());
+        verify(soap, never()).sendNominaResultRawXml(any(), any());
+        verify(setup.lookup, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        server.verify();
+    }
+
+    private void expectPost(int folio, DocumentOutcome outcome) {
+        server.expect(requestTo(ENDPOINT)).andExpect(method(HttpMethod.POST)).andExpect(request -> {
+            var root = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes());
+            assertThat(root.path("COD_TIP_DOCUMT").asText()).isEqualTo("HNR");
+            assertThat(root.at("/HNR/HNR_DOCUMT/NUM_DOCHON").asInt()).isEqualTo(folio);
+        }).andRespond(outcome.response);
+    }
+
+    private void assertDocument(ResultadoDocumento document, DocumentOutcome outcome,
+            String folio, String rut, String type, String amount) {
+        assertThat(document.resolvedDocFolio()).isEqualTo(folio);
+        assertThat(document.resolvedDocRutProveedor()).isEqualTo(rut);
+        assertThat(document.resolvedDocTipoDoc()).isEqualTo(type);
+        assertThat(document.resolvedMonto()).isEqualByComparingTo(amount);
+        assertThat(document.status()).isEqualTo(outcome.status);
+        assertThat(document.message()).startsWith(outcome.message);
+        if (outcome == DocumentOutcome.TECHNICAL_ERROR) {
+            assertThat(document.message()).contains("httpStatus=500");
+        }
+    }
+
+    private String nomfactresDocument(String folio, String rut, String type, String amount, String status) {
+        return "<Doc><DocFolio>%s</DocFolio><DocRutProveedor>%s</DocRutProveedor>"
+                .formatted(folio, rut)
+                + "<DocTipoDoc>%s</DocTipoDoc><Monto>%s</Monto><DocEstado>%s</DocEstado>"
+                .formatted(type, amount, status);
+    }
+
+    private enum DocumentOutcome {
+        DUPLICATE("OK", ProcurementResultMapper.IDEMPOTENT_OK_MESSAGE, withStatus(HttpStatus.BAD_REQUEST).body("""
+                {"payload":null,"statusCode":-20,"message":null,"error":"El registro que intenta crear ya existe en la base de datos"}
+                """).contentType(MediaType.APPLICATION_JSON)),
+        SUCCESS("OK", "Documento procesado correctamente en Procurement", withStatus(HttpStatus.CREATED).body("""
+                {"payload":null,"statusCode":0,"message":"success","error":null}
+                """).contentType(MediaType.APPLICATION_JSON)),
+        REJECTED("NOK", "Campo pendiente", withStatus(HttpStatus.BAD_REQUEST).body("""
+                {"payload":null,"statusCode":42,"message":null,"error":"Campo pendiente"}
+                """).contentType(MediaType.APPLICATION_JSON)),
+        MAPPING_ERROR("NOK", "PROCUREMENT_MAPPING_ERROR: ITEM_DET sin homologar", null),
+        TECHNICAL_ERROR("NOK", "PROCUREMENT_TECHNICAL_ERROR", withServerError());
+
+        private final String status;
+        private final String message;
+        private final ResponseCreator response;
+
+        DocumentOutcome(String status, String message, ResponseCreator response) {
+            this.status = status;
+            this.message = message;
+            this.response = response;
+        }
     }
 
     private void assertSupplierAnalysis(JsonNode hnr, long expectedRut) {

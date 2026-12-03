@@ -112,3 +112,86 @@ queda pendiente.
 - [ ] Ejecutar batch local y conservar evidencia sanitizada del NOMFACTRES local.
 - [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [ ] Resolver en #32 el origen definitivo de `PCT_RETN` y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.
+
+## Continuidad e idempotencia de la nómina
+
+### Evidencia de ejecución local
+
+La última ejecución con duplicado identificada en el log local fue el
+`jobExecutionId=127`, el 3 de diciembre de 2026 a las 12:29. La cabecera del
+XML local declaró dos documentos y el procesador registró ambas secuencias y
+dos POST con respuesta de Procurement. El estado previo `NOK` en
+`CONTROL_NOMINA` permitió reprocesar la nómina.
+
+| Secuencia en el XML | HTTP | `statusCode` | Resultado registrado |
+| --- | --- | --- | --- |
+| 1 | 400 | -90 | Rechazo funcional, `NOK`. |
+| 2 | 400 | -20 | Duplicado reconocido, `OK` idempotente. |
+
+Las dos solicitudes llegaron a Procurement, lo que confirma que se completó
+el mapping de ambos documentos. El job y el step terminaron `COMPLETED`, sin
+excepciones no controladas en la traza y con `readCount=1`, `writeCount=1` y
+`rollbackCount=0`. Estos contadores corresponden a una nómina.
+`CONTROL_NOMINA` registró `NOK` con 2 documentos, 1 OK y 1 NOK.
+El writer registró un resultado en `BatchResultStore`. Según el flujo, ese
+resultado ya incorpora el NOMFACTRES generado. El XML completo no aparece
+en el log. El replay local omitió la confirmación y el envío a Artikos.
+
+En una ejecución anterior (`jobExecutionId=120`), ambas secuencias
+registraron errores de mapping controlados. Se consolidaron 2 NOK sin POST y
+el job terminó `COMPLETED`. En el job 126, ambos documentos llegaron a
+Procurement y recibieron HTTP 400 con código `-90`.
+
+La ejecución con duplicado que se pudo correlacionar lo ubica en la segunda
+secuencia. Para identificar la causa del incidente reportado se requiere el
+ID o la ventana horaria de la ejecución en que se observó un duplicado en la
+primera secuencia, con la traza de ambas secuencias desde la lectura hasta el
+cierre del job. El cuerpo sanitizado o la traza de Procurement permitirían
+confirmar el motivo exacto de cada respuesta y contrastar ambos POST.
+
+### Comparación con `main`
+
+Los componentes compartidos del flujo no tienen diferencias frente a
+`origin/main` (`506cc19f2a09450f9fd397968c59629b9839f8d5`). El
+`ArtikosNominaItemProcessor` y `NominaReprocessingPolicyService` deciden si
+se reprocesa la nómina según el control previo. Cuando corresponde procesar,
+`NominaProcessingService` delega en `ProcurementDocumentProcessingService`,
+que recorre sus documentos. `ProcurementIntegrationService` mapea y envía
+cada documento con `ProcurementClient`. `ProcurementDuplicateDetector` y
+`ProcurementResultMapper` aplican la misma política de éxito y duplicados.
+Los errores individuales de mapping o técnicos controlados quedan como
+`NOK` en el recorrido. Al finalizar, `NominaProcessingService` consolida
+los resultados, `NominaResultXmlService` genera un XML por nómina y
+`ArtikosNominaResultItemWriter` actualiza los contadores a través de
+`ControlNominaService`.
+
+En esta rama HNR agrega su transformación y conserva el guard de pruebas.
+Los errores fatales de nómina, infraestructura o comunicación con Artikos
+siguen la política compartida. La revisión de continuidad no requirió
+cambios en código productivo.
+
+### Reproducción automatizada
+
+`ProcurementHnrIntegrationTest` usa dos documentos sintéticos (885 y 886),
+el processor y writer compartidos, HTTP simulado y mocks para Oracle y
+Artikos. El duplicado reproduce el cuerpo informado con HTTP 400 y código
+`-20`. La aceptación reproduce HTTP 201 y código `0`.
+
+| Respuestas o resultados en orden | POST por secuencia | Estado por documento | OK / NOK | Nómina y `CONTROL_NOMINA` |
+| --- | --- | --- | --- | --- |
+| Duplicado → éxito | 1, 2 | OK idempotente, OK | 2 / 0 | OK |
+| Rechazo funcional → éxito | 1, 2 | NOK, OK | 1 / 1 | NOK |
+| Error de mapping → éxito | 2 | NOK, OK | 1 / 1 | NOK |
+| HTTP 500 → éxito | 1, 2 | NOK, OK | 1 / 1 | NOK |
+| Éxito → duplicado | 1, 2 | OK, OK idempotente | 2 / 0 | OK |
+| Duplicado → duplicado | 1, 2 | OK idempotente, OK idempotente | 2 / 0 | OK |
+| Rechazo funcional → rechazo funcional | 1, 2 | NOK, NOK | 0 / 2 | NOK |
+
+Cada caso verifica el folio y orden de los POST, los dos resultados
+individuales, los contadores de control y un solo NOMFACTRES con ambos
+documentos. El XML conserva los identificadores e importes de origen y
+queda disponible localmente sin confirmación ni envío remoto.
+
+`mvn -B clean verify` con Java 17 completó las 281 pruebas sin fallos,
+errores ni omisiones y generó el JAR. La regresión incluyó CMP y las
+comparaciones de snapshots CMP y HNR.
