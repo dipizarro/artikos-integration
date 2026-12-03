@@ -23,16 +23,22 @@ import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 class ProcurementHnrDocumentMapperTest {
@@ -95,6 +101,36 @@ class ProcurementHnrDocumentMapperTest {
         verifyNoMoreInteractions(lookupService);
         verifyNoInteractions(taxTypeResolver);
         checkExample(type, request);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 885", "1, 886"})
+    void transmitsConfiguredWithholdingPercentageWithoutChangingAnyOtherField(int index, String tipo) throws IOException {
+        var source = new ClassPathResource("samples/hnr-synthetic-v2.xml");
+        var xml = source.getContentAsString(StandardCharsets.UTF_8)
+                .replaceAll("(?s)(<Distribucion>.*?</Distribucion>)", "$1$1");
+        var parsed = new NominaXmlParserService(source).parseFromString(xml);
+        var document = parsed.documentos().get(index);
+        assertThat(document.tipoDocumento()).isEqualTo(tipo);
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+
+        JsonNode expected = objectMapper.valueToTree(mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document));
+        var expectedLines = expected.path("HNR").path("HNR_DOCUMT_DET");
+        assertThat(expectedLines).hasSize(2);
+        var configuredPercentage = new BigDecimal("12.25");
+        for (JsonNode line : expectedLines) {
+            assertThat(line.path("PCT_RETN").isNull()).isTrue();
+            ((ObjectNode) line).put("PCT_RETN", configuredPercentage);
+        }
+
+        new Binder(new MapConfigurationPropertySource(Map.of("procurement.mapping.hnr.pct-retn", "12.25")))
+                .bind("procurement.mapping", Bindable.ofInstance(properties));
+        var actual = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document);
+
+        assertThat(actual.hnr().hnrDocumtDet()).extracting(ProcurementHnrDocumtDetRequest::pctRetn)
+                .containsExactly(configuredPercentage, configuredPercentage);
+        assertThat(objectMapper.<JsonNode>valueToTree(actual)).isEqualTo(expected);
     }
 
     @Test

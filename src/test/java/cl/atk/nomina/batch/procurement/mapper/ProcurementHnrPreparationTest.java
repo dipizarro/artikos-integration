@@ -21,6 +21,7 @@ import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.procurement.service.ProcurementIntegrationService;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
+import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -136,13 +137,18 @@ class ProcurementHnrPreparationTest {
         var lookup = mock(ProcurementMappingLookupService.class);
         var taxResolver = mock(ProcurementTaxTypeResolver.class);
         var properties = new ProcurementMappingProperties();
-        var distributionResolver = new ProcurementDistributionResolver(properties, taxResolver, lookup,
-                new ArtikosDocumentFamilyResolver());
+        properties.getHnr().setPctRetn(new BigDecimal("12.25"));
+        var familyResolver = new ArtikosDocumentFamilyResolver();
+        var dateMapper = new ProcurementDateMapper();
+        var typeMapper = new ArtikosDocumentTypeMapper();
+        var glossMapper = new ProcurementDocumentGlossMapper();
+        var companyMapper = new ArtikosCompanyMapper();
+        var distributionResolver = new ProcurementDistributionResolver(properties, taxResolver, lookup, familyResolver);
+        var hnrMapper = new ProcurementHnrDocumentMapper(
+                familyResolver, typeMapper, glossMapper, companyMapper, dateMapper, distributionResolver, properties);
         var mapper = new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(),
-                new ProcurementDateMapper(), new ArtikosDocumentTypeMapper(), new ProcurementDocumentGlossMapper(),
-                new ArtikosCompanyMapper(),
-                new ProcurementUsoIvaMapper(), distributionResolver, new ArtikosDocumentFamilyResolver(),
-                setup.guard, mock(ProcurementHnrDocumentMapper.class));
+                dateMapper, typeMapper, glossMapper, companyMapper, new ProcurementUsoIvaMapper(),
+                distributionResolver, familyResolver, setup.guard, hnrMapper);
         var client = mock(ProcurementClient.class);
         var resultMapper = mock(ProcurementResultMapper.class);
         var service = new ProcurementIntegrationService(mapper, client, resultMapper);

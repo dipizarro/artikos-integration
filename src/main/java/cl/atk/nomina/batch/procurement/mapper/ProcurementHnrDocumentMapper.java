@@ -119,7 +119,7 @@ public class ProcurementHnrDocumentMapper {
                 properties.getValTipCambio(),
                 properties.getPctDscnto(),
                 distribution.montoTotal(),
-                null, // Withholding percentage is not reported by Artikos.
+                properties.getHnr().getPctRetn(),
                 distribution.montoIva(),
                 ACTIVE);
     }

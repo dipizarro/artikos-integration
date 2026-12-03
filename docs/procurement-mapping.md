@@ -208,9 +208,17 @@ procurement.mapping.hnr.cod-impsto=RET
 ```
 
 Overrides por entorno: `PROCUREMENT_MAPPING_HNR_COD_SISTEM`,
-`PROCUREMENT_MAPPING_HNR_COD_IMPSTO`. Se retiro la configuracion del
-porcentaje provisional. `PCT_RETN` permanece en el contrato como campo
-nullable mientras Artikos no informe un valor.
+`PROCUREMENT_MAPPING_HNR_COD_IMPSTO`. Procurement exige `PCT_RETN`, pero
+Artikos actualmente no entrega el porcentaje. Solo para las pruebas de
+fábrica de #34 se admite `procurement.mapping.hnr.pct-retn`. El adaptador
+transmite el valor configurado en cada línea de 885 y 886, sin derivarlo
+de los montos ni recalcular retenciones. Si la propiedad está ausente,
+`PCT_RETN` queda en `null` y no existe un valor por defecto.
+
+La plantilla local muestra `12.25` como valor temporal de prueba. No es
+una definición funcional aprobada. Se mantienen las restricciones de
+ejecución del guard HNR. Retirar la propiedad y su uso temporal antes de
+habilitar HNR en producción. La solución definitiva sigue pendiente en #32.
 
 `ProcurementDistributionResolver` clasifica la familia con
 `ArtikosDocumentFamilyResolver` y conserva un unico recorrido y un unico
@@ -290,7 +298,7 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `VAL_TIP_CAMBIO` | `procurement.mapping.val-tip-cambio` en cada línea, por defecto `1`. El mapper transmite el valor sin convertir importes. |
 | `PCT_DSCNTO` | `procurement.mapping.pct-dscnto` en cada línea, por defecto `0`. Se informa el valor sin calcular descuentos ni modificar los importes de Artikos. |
 | `MTO_TOT_ITEM` | `Distribucion.Monto_Total`. |
-| `PCT_RETN` | Nulo. El XML actual no informa el porcentaje. |
+| `PCT_RETN` | Obligatorio según Procurement. Solo para pruebas de fábrica, toma `procurement.mapping.hnr.pct-retn` si se configura. Ausente la propiedad, queda nulo. |
 | `MTO_RETN_ITEM` | `Distribucion.Monto_IVA`. |
 | `A_IND_VIGE` | `V` (vigente) en todas las líneas. |
 
@@ -308,7 +316,7 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
-- Si acepta nulos en `HNR_DOCUMT_DET_RUT`, `PCT_RETN` y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+- Si acepta nulos en `HNR_DOCUMT_DET_RUT` y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.
