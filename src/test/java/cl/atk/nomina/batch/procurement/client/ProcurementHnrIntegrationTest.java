@@ -19,6 +19,7 @@ import cl.atk.nomina.batch.procurement.service.ProcurementIntegrationService;
 import cl.atk.nomina.batch.service.ControlNominaCompanyResolver;
 import cl.atk.nomina.batch.service.NominaProcessingService;
 import cl.atk.nomina.batch.service.NominaResultXmlService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class ProcurementHnrIntegrationTest {
             var lines = hnr.path("HNR_DOCUMT_DET");
             assertThat(root.path("COD_TIP_DOCUMT").asText()).isEqualTo("HNR");
             assertThat(root.path("CMP").isNull()).isTrue();
-            assertThat(hnr.path("HNR_DOCUMT_DET_RUT").isNull()).isTrue();
+            assertSupplierAnalysis(hnr, 10000001L);
             assertThat(header.path("COD_TIP_DOCUMT").asText()).isEqualTo("BHE");
             assertThat(header.path("A_IND_VIGE").asText()).isEqualTo("V");
             assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9001 PROVEEDOR SINTETICO 1");
@@ -81,6 +82,7 @@ class ProcurementHnrIntegrationTest {
             var hnr = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes()).path("HNR");
             var header = hnr.path("HNR_DOCUMT");
             var line = hnr.path("HNR_DOCUMT_DET").get(0);
+            assertSupplierAnalysis(hnr, 10000002L);
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9002);
             assertThat(header.path("COD_TIP_DOCUMT").asText()).isEqualTo("BHE");
             assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9002 PROVEEDOR SINTETICO 2");
@@ -128,6 +130,16 @@ class ProcurementHnrIntegrationTest {
         assertThat(result.get(1).status()).isEqualTo("NOK");
         assertThat(result.get(1).message()).startsWith("PROCUREMENT_TECHNICAL_ERROR").contains("httpStatus=500");
         server.verify();
+    }
+
+    private void assertSupplierAnalysis(JsonNode hnr, long expectedRut) {
+        var analysis = hnr.path("HNR_DOCUMT_DET_RUT");
+        assertThat(analysis.isObject()).isTrue();
+        assertThat(analysis.path("HNR_NUM_RUT").isIntegralNumber()).isTrue();
+        assertThat(analysis.path("HNR_NUM_RUT")).isEqualTo(hnr.path("HNR_DOCUMT").path("NUM_RUT"));
+        assertThat(analysis.path("NUM_RUT").isIntegralNumber()).isTrue();
+        assertThat(analysis.path("NUM_RUT").longValue()).isEqualTo(expectedRut);
+        assertThat(analysis.path("A_IND_VIGE").asText()).isEqualTo("V");
     }
 
     private ProcurementDocumentProcessingService documentProcessing() {

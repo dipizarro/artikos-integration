@@ -12,9 +12,13 @@ recuperar NOMFACTRES. La familia se detecta desde el XML. El preview y el POST i
 del mismo procedimiento. Antes de cualquier POST real, verificar
 operacionalmente que Procurement y ambas conexiones Oracle compartidas apunten a QA.
 
-La última ejecución real rechazó los documentos 885 y 886 porque
-Procurement exige `PCT_RETN`. Artikos actualmente no informa ese porcentaje.
-Para la próxima prueba de fábrica autorizada, la plantilla local documenta
+La última ejecución real superó la validación de `PCT_RETN` con el valor
+temporal y exigió informar `HNR_DOCUMT_DET_RUT`. Se confirmó un único objeto
+por documento, con el RUT numérico del proveedor en ambos campos y vigencia
+`V`, siguiendo el criterio de CMP.
+
+Artikos actualmente no informa el porcentaje obligatorio `PCT_RETN`.
+Para las pruebas de fábrica autorizadas, la plantilla local documenta
 `procurement.mapping.hnr.pct-retn=12.25` como ajuste opcional y temporal.
 Ese valor no es una definición funcional aprobada. Sin activarlo, los
 payloads conservan `PCT_RETN: null`. El guard mantiene el bloqueo fuera de los
@@ -87,22 +91,24 @@ contrastar también sus líneas e importes con los registros almacenados.
 | Tipo de cambio HNR | Todas las líneas informan `VAL_TIP_CAMBIO` desde `procurement.mapping.val-tip-cambio`, con valor por defecto `1`. Las pruebas verifican también un valor configurado sin alterar los importes. |
 | Vigencia y descuento HNR | 885 y 886 informan `A_IND_VIGE=V` en cabecera y en cada línea. Cada línea transmite `procurement.mapping.pct-dscnto`, con valor por defecto `0`. Las pruebas cubren un valor configurado y comprueban que los importes se conservan. |
 | Porcentaje temporal de retención HNR | Con configuración explícita, todas las líneas de 885 y 886 transmiten el valor. Sin configuración, los snapshots mantienen `null`. Los demás campos del JSON, incluidos los importes, permanecen idénticos. |
+| Análisis RUT HNR | 885 y 886 informan un objeto `HNR_DOCUMT_DET_RUT` por documento, también con múltiples líneas. `HNR_NUM_RUT` y `NUM_RUT` coinciden con el RUT numérico de cabecera y `A_IND_VIGE` es `V`. |
 | HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
 | HNR en el batch | El flag general selecciona el procesador real o simulado. Con `dryRun`, el batch usa la simulación. |
 | HTTP mock de aceptación, rechazo, duplicado y 500 | OK, NOK, OK idempotente y error técnico bajo la política existente. |
 | Contrato HTTP y NOMFACTRES | Líneas completas, valores originales con ceros y nulos, folios y conteos OK/NOK. |
 
-La regresión completa del #34 con el porcentaje temporal de retención se
+La regresión completa del #34 con el análisis RUT HNR se
 ejecutó con `mvn -B clean verify` y Java 17 en una copia aislada de los
 archivos versionados. Las 274 pruebas aprobaron, incluidas las comparaciones
-de JSON CMP y HNR sin configuración temporal, y el build generó el JAR.
+de JSON CMP y HNR, además de los casos con porcentaje temporal configurado.
+El build generó el JAR.
 Esta ejecución usó ASI y HTTP simulados para HNR. La repetición en fábrica
 queda pendiente.
 
 - [ ] Inspeccionar el payload de 885 y 886 con datos QA autorizados y cuentas homologadas.
-- [ ] Repetir las pruebas de fábrica con `PCT_RETN` configurado temporalmente. Registrar aceptaciones y rechazos del POST en QA.
+- [ ] Repetir las pruebas de fábrica con el análisis RUT informado y `PCT_RETN` configurado temporalmente. Registrar aceptaciones y rechazos del POST en QA.
 - [ ] Confirmar cabecera, detalles y duplicidad con consultas ASI QA.
 - [ ] Ejecutar batch local y conservar evidencia sanitizada del NOMFACTRES local.
-- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB`, `HNR_DOCUMT_DET_RUT` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
+- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [ ] Resolver en #32 el origen definitivo de `PCT_RETN` y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.

@@ -18,6 +18,7 @@ import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRequest;
+import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRutRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
@@ -69,7 +70,6 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(document.tipoErp()).isEmpty();
         assertThat(request.codTipDocumt()).isEqualTo("HNR");
         assertThat(request.cmp()).isNull();
-        assertThat(request.hnr().hnrDocumtDetRut()).isNull();
         assertThat(request.hnr().hnrDocumtDet()).hasSize(1);
         assertThat(header.codTipDocumt()).isEqualTo("BHE");
         assertThat(header.aIndVige()).isEqualTo("V");
@@ -80,6 +80,8 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.codEmpres()).isEqualTo("001");
         assertThat(header.codSistem()).isEqualTo("HO");
         assertThat(header.numRut()).isEqualTo(10000001L + index);
+        assertThat(request.hnr().hnrDocumtDetRut())
+                .isEqualTo(new ProcurementHnrDocumtDetRutRequest(header.numRut(), 10000001L + index, "V"));
         assertThat(header.numDochon()).isEqualTo(9001L + index);
         assertThat(header.fecEmidcm()).isEqualTo("2026-11-25");
         assertThat(header.fecVnccta()).isEqualTo("2026-12-25");
@@ -206,6 +208,8 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(header.mtoTotlHnr()).isEqualTo(new BigDecimal("17.009"));
         assertThat(header.mtoRetnHnr()).isEqualTo(new BigDecimal("42.100"));
         assertThat(header.mtoNetoHnr()).isNull();
+        assertThat(request.hnr().hnrDocumtDetRut())
+                .isEqualTo(new ProcurementHnrDocumtDetRutRequest(10000003L, 10000003L, "V"));
         assertThat(header.numPeriodo()).isNull();
         assertThat(header.codContbl()).isNull();
         assertThat(header.codCuenta()).isEqualTo("02154424000");

@@ -7,6 +7,7 @@ import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.domain.ProcurementDocumentFamily;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRequest;
+import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRutRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
@@ -88,7 +89,8 @@ public class ProcurementHnrDocumentMapper {
         }
         return new ProcurementDocumentRequest(
                 ProcurementDocumentFamily.HNR.name(), null,
-                new ProcurementHnrRequest(header, List.copyOf(details), null));
+                new ProcurementHnrRequest(
+                        header, List.copyOf(details), new ProcurementHnrDocumtDetRutRequest(numRut, numRut, ACTIVE)));
     }
 
     private ProcurementHnrDocumtDetRequest toDetail(

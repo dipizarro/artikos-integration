@@ -132,6 +132,10 @@
       "MTO_RETN_ITEM" : 1.50,
       "A_IND_VIGE" : "V"
     } ],
-    "HNR_DOCUMT_DET_RUT" : null
+    "HNR_DOCUMT_DET_RUT" : {
+      "HNR_NUM_RUT" : 10000003,
+      "NUM_RUT" : 10000003,
+      "A_IND_VIGE" : "V"
+    }
   }
 }

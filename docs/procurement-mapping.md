@@ -257,7 +257,17 @@ diferencia entre el neto de Artikos y el liquido historico de ASI.
 | `CMP` | Nulo para esta familia. |
 | `HNR.HNR_DOCUMT` | Una cabecera por documento. |
 | `HNR.HNR_DOCUMT_DET` | Una linea por distribucion. |
-| `HNR.HNR_DOCUMT_DET_RUT` | Nulo. Pendientes los roles de `HNR_NUM_RUT` y `NUM_RUT`, y el origen de `A_IND_VIGE`. |
+| `HNR.HNR_DOCUMT_DET_RUT` | Un objeto de análisis RUT por documento, incluso si tiene varias conciliaciones o distribuciones. |
+
+El análisis RUT HNR usa el mismo criterio confirmado para CMP. Toma la parte
+numérica del RUT de proveedor ya resuelta para la cabecera y serializa ambos
+RUT como números JSON.
+
+| `HNR_DOCUMT_DET_RUT` | Origen |
+|---|---|
+| `HNR_NUM_RUT` | Mismo valor que `HNR_DOCUMT.NUM_RUT`. |
+| `NUM_RUT` | RUT numérico del proveedor, igual al de cabecera. |
+| `A_IND_VIGE` | `V` (vigente), mismo criterio que CMP. |
 
 | `HNR_DOCUMT` | Origen |
 |---|---|
@@ -316,7 +326,7 @@ artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
-- Si acepta nulos en `HNR_DOCUMT_DET_RUT` y en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
+- Si acepta nulos en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.
