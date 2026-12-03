@@ -68,9 +68,13 @@ Si `procurement.client.enabled=false`, el cliente no llama Procurement y lanza u
 `procurement.integration.enabled` controla si el processor batch usa Procurement:
 
 - `false`: usa procesamiento local/simulado existente.
-- `true`: mapea cada documento y llama `POST /api/v1/document`. HNR requiere
-  `procurement.integration.hnr-enabled=true` y los controles locales/QA
-  descritos en el procedimiento de replay.
+- `true`: selecciona el procesamiento real para ambas familias. El mapper
+  detecta la familia desde el XML. HNR conserva los controles temporales
+  locales/QA descritos en el procedimiento de replay.
+
+El preview funciona con ambos flags apagados. El envío individual usa el
+cliente Procurement y se rige por `procurement.client.enabled`. Los dos
+diagnósticos aplican los controles de entorno a HNR.
 
 CMP y HNR comparten `procurement.client.*`, `app.datasource.*` y
 `batch.datasource.*`, además del cliente HTTP, lookup ASI y flujo batch.

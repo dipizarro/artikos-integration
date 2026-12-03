@@ -46,7 +46,7 @@ class ProcurementDiagnosticRoutesTest {
     private final MockMvc mvc = mvc(setup.parser());
 
     @Test
-    void previewsCmpUsingExistingMapperEvenWithHnrDisabled() throws Exception {
+    void previewsCmpUsingExistingMapperOutsideHnrTestEnvironment() throws Exception {
         var cmpParser = new NominaXmlParserService(new ClassPathResource("samples/ZSGRALES_Cod_Cta_Pago_Proveedor.xml"));
         when(setup.lookup.resolveItemForDistribution(eq("002"), eq("CM"), anyLong(), eq("IVA")))
                 .thenReturn(new ProcurementItemLookupResult("ITEM_CMP", "UN", "2", "1", "CM", 2026, "IVA", "CLP", 1L));
@@ -59,9 +59,10 @@ class ProcurementDiagnosticRoutesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 9001, 8000, 0", "1, 9002, 294985, 44985"})
-    void previewsHnrWithoutSending(int index, int folio, int total, int retention) throws Exception {
-        setup.enableHnr();
+    @CsvSource({"local, 0, 9001, 8000, 0", "qa, 1, 9002, 294985, 44985"})
+    void previewsHnrWithoutSending(String springProfile, int index, int folio, int total, int retention) throws Exception {
+        setup.configureLocalReplay();
+        setup.environment.setActiveProfiles(springProfile);
         setup.stubHnrLookup();
 
         request(mvc, "/preview", "VIDA", index, null)
@@ -77,7 +78,7 @@ class ProcurementDiagnosticRoutesTest {
 
     @Test
     void previewsEveryDistributionInOrderFromRawXml() throws Exception {
-        setup.enableHnr();
+        setup.configureLocalReplay();
         setup.stubHnrLookup();
 
         request(mvc, "/preview", "VIDA", 0, setup.hnrWithExtraDistribution())
@@ -90,7 +91,7 @@ class ProcurementDiagnosticRoutesTest {
 
     @Test
     void testRouteSendsMappedHnrAndKeepsRejectionEvidence() throws Exception {
-        setup.enableHnr();
+        setup.configureLocalReplay();
         setup.stubHnrLookup();
         var payload = ArgumentCaptor.forClass(ProcurementDocumentRequest.class);
         when(client.postDocument(any())).thenReturn(
@@ -111,14 +112,14 @@ class ProcurementDiagnosticRoutesTest {
     void blocksHnrByDefaultBeforeLookupOrHttp(String route) throws Exception {
         request(mvc, route, "VIDA", 0, null)
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string("Procurement HNR test routing is disabled"));
+                .andExpect(content().string(containsString("require local/qa profiles")));
         verifyNoInteractions(setup.lookup, client);
     }
 
     @ParameterizedTest
     @MethodSource("invalidRuntimeConditions")
     void blocksHnrWhenRuntimeConditionsAreNotMet(Consumer<HnrQaTestSetup> change) throws Exception {
-        setup.enableHnr();
+        setup.configureLocalReplay();
         change.accept(setup);
 
         for (String route : new String[] {"/preview", "/test"}) {

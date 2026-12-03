@@ -7,8 +7,8 @@ NOMFACTRES por Artikos quedan pendientes de validación real.
 ## Escenarios HNR
 
 Usar el [procedimiento compartido de replay local CMP/HNR](../artikos-replay-local.md)
-para habilitar HNR en el mismo archivo local que CMP, arrancar la aplicación, ejecutar el batch y
-recuperar NOMFACTRES. El preview y el POST individual son diagnósticos opcionales
+para usar las mismas propiedades que CMP, arrancar la aplicación, ejecutar el batch y
+recuperar NOMFACTRES. La familia se detecta desde el XML. El preview y el POST individual son diagnósticos opcionales
 del mismo procedimiento. Antes de cualquier POST real, verificar
 operacionalmente que Procurement y ambas conexiones Oracle compartidas apunten a QA.
 
@@ -73,12 +73,13 @@ contrastar también sus líneas e importes con los registros almacenados.
 | Caso automatizado | Resultado esperado |
 |---|---|
 | Preview 885, 886 y multidistribución | JSON mapeado, sin invocar al cliente HTTP. |
-| HNR apagado, perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
+| HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
+| HNR en el batch | El flag general selecciona el procesador real o simulado. Con `dryRun`, el batch usa la simulación. |
 | HTTP mock de aceptación, rechazo, duplicado y 500 | OK, NOK, OK idempotente y error técnico bajo la política existente. |
 | Contrato HTTP y NOMFACTRES | Líneas completas, valores originales con ceros y nulos, folios y conteos OK/NOK. |
 
-La regresión completa del #34 con la configuración compartida se ejecutó con
+La regresión completa del #34 con la habilitación compartida se ejecutó con
 `mvn -B clean verify` y Java 17. Las 262 pruebas aprobaron, incluidas las tres
 comparaciones de JSON CMP completo, y el build generó el JAR.
 

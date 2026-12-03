@@ -6,7 +6,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class ProcurementIntegrationProperties {
 
     private Boolean enabled = false;
-    private boolean hnrEnabled;
 
     public Boolean getEnabled() {
         return enabled;
@@ -20,11 +19,4 @@ public class ProcurementIntegrationProperties {
         return Boolean.TRUE.equals(enabled);
     }
 
-    public boolean isHnrEnabled() {
-        return hnrEnabled;
-    }
-
-    public void setHnrEnabled(boolean hnrEnabled) {
-        this.hnrEnabled = hnrEnabled;
-    }
 }

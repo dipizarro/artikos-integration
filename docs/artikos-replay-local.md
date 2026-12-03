@@ -53,16 +53,14 @@ procurement.integration.enabled=true
 procurement.client.enabled=true
 ```
 
-### Habilitación adicional para HNR
+La familia se determina automáticamente desde `Tipo_Documento` en el XML.
+`procurement.integration.enabled` selecciona el procesamiento real o simulado
+del batch para ambas familias. `procurement.client.enabled` controla el cliente
+HTTP en el batch y en el envío individual.
 
-La única propiedad de habilitación específica de HNR es la siguiente, incluida
-con valor por defecto `false` en la [plantilla local](../src/main/resources/application-local.example.properties):
+### Restricciones temporales para HNR
 
-```properties
-procurement.integration.hnr-enabled=true
-```
-
-El guard exige que los perfiles Spring activos sean exclusivamente `local` o
+Para HNR, el guard exige que los perfiles Spring activos sean exclusivamente `local` o
 `qa`, que el origen sea `local-xml` y que `artikos.confirm.enabled` y
 `artikos.result.enabled` estén en `false`. Los perfiles productivos quedan
 bloqueados.
@@ -73,7 +71,7 @@ local apuntan a QA. Esta comprobación es requisito antes de cualquier POST real
 individual o desde el batch. Confirmar también el destino detrás de cualquier
 alias o proxy. Esta verificación es operacional. El perfil Spring y el guard
 no identifican el entorno de las conexiones. Si algún destino no está
-confirmado, mantener HNR deshabilitado y posponer el envío.
+confirmado, posponer la prueba real.
 
 Si se quiere revisar payloads de Procurement, habilitar la configuracion de debug que corresponda al entorno local:
 
@@ -226,7 +224,7 @@ para contrastar payload, persistencia y evidencia de rechazos o duplicados.
 - [ ] `procurement.client.enabled=true`.
 - [ ] Conexion Oracle disponible.
 - [ ] Periodo/configuracion ASI correcta.
-- [ ] Para HNR, habilitación explícita y verificación operacional de los destinos QA compartidos antes del POST real.
+- [ ] Para HNR, verificar operacionalmente los destinos QA compartidos antes de usar servicios reales.
 - [ ] Logs en nivel adecuado.
 - [ ] Debug request/response activado si se quiere revisar JSON.
 

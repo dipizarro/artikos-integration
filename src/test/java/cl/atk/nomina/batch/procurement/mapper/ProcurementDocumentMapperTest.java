@@ -87,7 +87,7 @@ class ProcurementDocumentMapperTest {
             properties.setDocumentType(documentType);
             assertThatThrownBy(() -> mapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
                     .isInstanceOf(ProcurementMappingException.class)
-                    .hasMessage("Procurement HNR test routing is disabled");
+                    .hasMessageContaining("require local/qa profiles");
         }
         verifyNoInteractions(lookupService);
     }

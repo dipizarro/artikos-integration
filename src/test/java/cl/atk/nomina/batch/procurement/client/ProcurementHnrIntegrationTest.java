@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import cl.atk.nomina.batch.domain.artikos.ArtikosOperationConfig;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
+import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
 import cl.atk.nomina.batch.procurement.service.ProcurementDocumentProcessingService;
 import cl.atk.nomina.batch.procurement.service.ProcurementDuplicateDetector;
@@ -29,7 +30,8 @@ import org.springframework.web.client.RestClient;
 
 class ProcurementHnrIntegrationTest {
 
-    private static final String ENDPOINT = HnrQaTestSetup.BASE_URL + "/api/v1/document";
+    private static final String BASE_URL = "https://procurement.test";
+    private static final String ENDPOINT = BASE_URL + "/api/v1/document";
     private final HnrQaTestSetup setup = new HnrQaTestSetup();
     private final ObjectMapper json = new ObjectMapper();
     private final RestClient.Builder builder = RestClient.builder();
@@ -37,7 +39,7 @@ class ProcurementHnrIntegrationTest {
 
     @BeforeEach
     void configureQa() {
-        setup.enableHnr();
+        setup.configureLocalReplay();
         setup.stubHnrLookup();
     }
 
@@ -113,7 +115,10 @@ class ProcurementHnrIntegrationTest {
     }
 
     private ProcurementDocumentProcessingService documentProcessing() {
-        var client = new ProcurementClient(setup.client, json, builder.build());
+        var properties = new ProcurementClientProperties();
+        properties.setEnabled(true);
+        properties.setBaseUrl(BASE_URL);
+        var client = new ProcurementClient(properties, json, builder.build());
         return new ProcurementDocumentProcessingService(new ProcurementIntegrationService(
                 setup.mapper(), client, new ProcurementResultMapper(new ProcurementDuplicateDetector())));
     }

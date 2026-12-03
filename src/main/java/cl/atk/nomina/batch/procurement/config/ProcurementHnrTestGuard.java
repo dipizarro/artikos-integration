@@ -13,26 +13,20 @@ public class ProcurementHnrTestGuard {
 
     private static final Set<String> TEST_PROFILES = Set.of("local", "qa");
 
-    private final ProcurementIntegrationProperties integration;
     private final ArtikosSourceProperties source;
     private final ArtikosOutboundProperties outbound;
     private final Environment environment;
 
     public ProcurementHnrTestGuard(
-            ProcurementIntegrationProperties integration,
             ArtikosSourceProperties source,
             ArtikosOutboundProperties outbound,
             Environment environment) {
-        this.integration = integration;
         this.source = source;
         this.outbound = outbound;
         this.environment = environment;
     }
 
-    public void requireEnabled() {
-        if (!integration.isHnrEnabled()) {
-            throw new ProcurementMappingException("Procurement HNR test routing is disabled");
-        }
+    public void requireTestEnvironment() {
         String[] profiles = environment.getActiveProfiles();
         if (profiles.length == 0 || !Arrays.stream(profiles).allMatch(TEST_PROFILES::contains)
                 || !source.isLocalXmlMode() || outbound.isConfirmEnabled() || outbound.isResultEnabled()) {

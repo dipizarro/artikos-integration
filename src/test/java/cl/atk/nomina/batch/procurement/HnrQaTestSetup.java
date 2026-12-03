@@ -5,9 +5,7 @@ import static org.mockito.Mockito.when;
 
 import cl.atk.nomina.batch.config.ArtikosOutboundProperties;
 import cl.atk.nomina.batch.config.ArtikosSourceProperties;
-import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementHnrTestGuard;
-import cl.atk.nomina.batch.procurement.config.ProcurementIntegrationProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
@@ -29,21 +27,14 @@ import org.springframework.mock.env.MockEnvironment;
 
 public class HnrQaTestSetup {
 
-    public static final String BASE_URL = "https://procurement.test";
     public static final String HNR_SAMPLE = "samples/hnr-synthetic-v2.xml";
-    public final ProcurementIntegrationProperties integration = new ProcurementIntegrationProperties();
-    public final ProcurementClientProperties client = new ProcurementClientProperties();
     public final ArtikosSourceProperties source = new ArtikosSourceProperties();
     public final ArtikosOutboundProperties outbound = new ArtikosOutboundProperties();
     public final MockEnvironment environment = new MockEnvironment();
     public final ProcurementMappingLookupService lookup = mock(ProcurementMappingLookupService.class);
-    public final ProcurementHnrTestGuard guard = new ProcurementHnrTestGuard(
-            integration, source, outbound, environment);
+    public final ProcurementHnrTestGuard guard = new ProcurementHnrTestGuard(source, outbound, environment);
 
-    public void enableHnr() {
-        integration.setHnrEnabled(true);
-        client.setEnabled(true);
-        client.setBaseUrl(BASE_URL);
+    public void configureLocalReplay() {
         source.setMode("local-xml");
         outbound.getConfirm().setEnabled(false);
         outbound.getResult().setEnabled(false);

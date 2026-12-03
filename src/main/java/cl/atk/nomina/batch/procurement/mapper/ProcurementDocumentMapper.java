@@ -69,7 +69,7 @@ public class ProcurementDocumentMapper {
         return switch (familyResolver.resolve(documento)) {
             case CMP -> toCmpDocumentRequest(profile, nomina, documento);
             case HNR -> {
-                hnrTestGuard.requireEnabled();
+                hnrTestGuard.requireTestEnvironment();
                 yield hnrMapper.toHnrDocumentRequest(profile, nomina, documento);
             }
         };

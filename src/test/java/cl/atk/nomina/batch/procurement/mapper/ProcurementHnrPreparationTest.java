@@ -130,6 +130,9 @@ class ProcurementHnrPreparationTest {
     @ValueSource(ints = {0, 1})
     void productiveRoutingRejectsHnrBeforeAsiLookupOrHttpPost(int index) {
         var nomina = fixture();
+        var setup = new HnrQaTestSetup();
+        setup.configureLocalReplay();
+        setup.environment.setActiveProfiles("prod");
         var lookup = mock(ProcurementMappingLookupService.class);
         var taxResolver = mock(ProcurementTaxTypeResolver.class);
         var properties = new ProcurementMappingProperties();
@@ -138,7 +141,7 @@ class ProcurementHnrPreparationTest {
         var mapper = new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(),
                 new ProcurementDateMapper(), new ArtikosDocumentTypeMapper(), new ArtikosCompanyMapper(),
                 new ProcurementUsoIvaMapper(), distributionResolver, new ArtikosDocumentFamilyResolver(),
-                new HnrQaTestSetup().guard, mock(ProcurementHnrDocumentMapper.class));
+                setup.guard, mock(ProcurementHnrDocumentMapper.class));
         var client = mock(ProcurementClient.class);
         var resultMapper = mock(ProcurementResultMapper.class);
         var service = new ProcurementIntegrationService(mapper, client, resultMapper);
@@ -147,8 +150,8 @@ class ProcurementHnrPreparationTest {
                 nomina.documentos().get(index)))
                 .isInstanceOfSatisfying(ArtikosIntegrationException.class, error -> {
                     assertThat(error.getErrorType()).isEqualTo(IntegrationErrorType.PROCUREMENT_MAPPING_ERROR);
-                    assertThat(error.getExternalMessage()).isEqualTo("Procurement HNR test routing is disabled");
-                    assertThat(error.getCause()).hasMessage("Procurement HNR test routing is disabled");
+                    assertThat(error.getExternalMessage()).contains("require local/qa profiles");
+                    assertThat(error.getCause()).hasMessageContaining("require local/qa profiles");
                 });
         verifyNoInteractions(lookup, taxResolver, client, resultMapper);
     }
