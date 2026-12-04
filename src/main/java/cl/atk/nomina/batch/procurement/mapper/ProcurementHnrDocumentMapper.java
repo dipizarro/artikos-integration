@@ -80,7 +80,7 @@ public class ProcurementHnrDocumentMapper {
                 documento.montoIva(),
                 documento.montoNeto(),
                 ACTIVE,
-                null, // Accounting date pending confirmation.
+                dateMapper.toProcurementDate(nomina.cabecera().fechaNomina()),
                 dateMapper.toProcurementDate(documento.fechaVencimiento()));
 
         List<ProcurementHnrDocumtDetRequest> details = new ArrayList<>();

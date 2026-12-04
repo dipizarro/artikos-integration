@@ -86,7 +86,7 @@ class ProcurementHnrIntegrationTest {
             assertThat(header.path("A_IND_VIGE").asText()).isEqualTo("V");
             assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9001 PROVEEDOR SINTETICO 1");
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9001);
-            assertThat(header.path("FEC_COMPRB").isNull()).isTrue();
+            assertThat(header.path("FEC_COMPRB").asText()).isEqualTo("2026-11-26");
             assertThat(header.path("MTO_TOTL_HNR").asInt()).isEqualTo(8000);
             assertThat(lines).hasSize(2);
             for (int i = 0; i < lines.size(); i++) {
@@ -111,6 +111,7 @@ class ProcurementHnrIntegrationTest {
             var line = hnr.path("HNR_DOCUMT_DET").get(0);
             assertSupplierAnalysis(hnr, 10000002L);
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9002);
+            assertThat(header.path("FEC_COMPRB").asText()).isEqualTo("2026-11-26");
             assertThat(header.path("COD_TIP_DOCUMT").asText()).isEqualTo("BHE");
             assertThat(header.path("GLS_DOCUMT").asText()).isEqualTo("BHE/9002 PROVEEDOR SINTETICO 2");
             assertThat(header.path("A_IND_VIGE").asText()).isEqualTo("V");

@@ -84,6 +84,7 @@ class ProcurementHnrDocumentMapperTest {
                 .isEqualTo(new ProcurementHnrDocumtDetRutRequest(header.numRut(), 10000001L + index, "V"));
         assertThat(header.numDochon()).isEqualTo(9001L + index);
         assertThat(header.fecEmidcm()).isEqualTo("2026-11-25");
+        assertThat(header.fecComprb()).isEqualTo("2026-11-26");
         assertThat(header.fecVnccta()).isEqualTo("2026-12-25");
         assertThat(header.mtoTotlHnr()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(header.mtoNetoHnr()).isEqualTo(BigDecimal.valueOf(total));
@@ -205,6 +206,7 @@ class ProcurementHnrDocumentMapperTest {
         var header = request.hnr().hnrDocumt();
         var lines = request.hnr().hnrDocumtDet();
 
+        assertThat(header.fecComprb()).isEqualTo("2026-11-26");
         assertThat(header.mtoTotlHnr()).isEqualTo(new BigDecimal("17.009"));
         assertThat(header.mtoRetnHnr()).isEqualTo(new BigDecimal("42.100"));
         assertThat(header.mtoNetoHnr()).isNull();

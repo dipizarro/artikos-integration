@@ -287,7 +287,7 @@ RUT como números JSON.
 | `MTO_RETN_HNR` | `Documento.Monto_IVA`. |
 | `MTO_NETO_HNR` | `Documento.Monto_Neto` (provisional). |
 | `A_IND_VIGE` | `V` (vigente), con el mismo criterio de CMP. |
-| `FEC_COMPRB` | Nulo. Está disponible `Nomina.Cabecera.Fecha_Nomina`, que CMP usa para este campo. Falta confirmar la fecha de comprobante de HNR. |
+| `FEC_COMPRB` | Regla confirmada para 885 y 886. Toma `Nomina.Cabecera.Fecha_Nomina` y aplica `ProcurementDateMapper` con la misma regla que CMP. La fecha del XML se normaliza a `yyyy-MM-dd`. |
 | `FEC_VNCCTA` | `Documento.Fecha_Vencimiento` mediante `ProcurementDateMapper`. |
 
 | `HNR_DOCUMT_DET` | Origen |
@@ -325,7 +325,7 @@ incluye los campos bajo revisión con valores, pero ninguno de esos dos
 artefactos prueba que Procurement los exija. En #34 se debe verificar:
 
 - Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
-- Si exige las dos partes de `CON_*` en cabecera y detalle, las dos de `GRL2_*` en detalle y `FEC_COMPRB` en cabecera, y de qué maestros o fecha provienen.
+- Si exige las dos partes de `CON_*` en cabecera y detalle y las dos de `GRL2_*` en detalle, y de qué maestros provienen.
 - Si acepta nulos en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`

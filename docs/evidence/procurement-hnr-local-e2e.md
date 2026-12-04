@@ -92,6 +92,7 @@ contrastar también sus líneas e importes con los registros almacenados.
 | Vigencia y descuento HNR | 885 y 886 informan `A_IND_VIGE=V` en cabecera y en cada línea. Cada línea transmite `procurement.mapping.pct-dscnto`, con valor por defecto `0`. Las pruebas cubren un valor configurado y comprueban que los importes se conservan. |
 | Porcentaje temporal de retención HNR | Con configuración explícita, todas las líneas de 885 y 886 transmiten el valor. Sin configuración, los snapshots mantienen `null`. Los demás campos del JSON, incluidos los importes, permanecen idénticos. |
 | Análisis RUT HNR | 885 y 886 informan un objeto `HNR_DOCUMT_DET_RUT` por documento, también con múltiples líneas. `HNR_NUM_RUT` y `NUM_RUT` coinciden con el RUT numérico de cabecera y `A_IND_VIGE` es `V`. |
+| Fecha de comprobante HNR | 885 y 886 informan `HNR_DOCUMT.FEC_COMPRB` a partir de `Cabecera.Fecha_Nomina`, con la misma normalización que CMP. La prueba multidistribución y los snapshots verifican el valor y las demás fechas del payload. |
 | HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
 | HNR en el batch | El flag general selecciona el procesador real o simulado. Con `dryRun`, el batch usa la simulación. |
@@ -110,8 +111,19 @@ queda pendiente.
 - [ ] Repetir las pruebas de fábrica con el análisis RUT informado y `PCT_RETN` configurado temporalmente. Registrar aceptaciones y rechazos del POST en QA.
 - [ ] Confirmar cabecera, detalles y duplicidad con consultas ASI QA.
 - [ ] Ejecutar batch local y conservar evidencia sanitizada del NOMFACTRES local.
-- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*`, `FEC_COMPRB` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
+- [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [ ] Resolver en #32 el origen definitivo de `PCT_RETN` y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.
+
+## Fecha de comprobante HNR
+
+Una ejecución real llegó a la persistencia tras la corrección de folios en
+Procurement y Oracle rechazó el insert con
+`ORA-01400: cannot insert NULL into ("ASI"."HNR_DOCUMT"."FEC_COMPRB")`.
+La regla confirmada usa `Cabecera.Fecha_Nomina` como fecha de comprobante,
+tal como en CMP. El mapper HNR convierte, por ejemplo, `2026-11-26 10:00:00`
+en `2026-11-26` mediante `ProcurementDateMapper`. La fecha de emisión y
+la de vencimiento conservan sus fuentes. La persistencia con esta
+corrección queda pendiente de una nueva prueba de fábrica.
 
 ## Continuidad e idempotencia de la nómina
 
