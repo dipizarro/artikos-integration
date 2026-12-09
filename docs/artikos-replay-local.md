@@ -273,8 +273,13 @@ $resultado = Invoke-RestMethod -Uri "$batch/$jobId/results/$nomina"
 $resultado.nomfactresXml
 ```
 
-Para HNR, usar los [escenarios y consultas ASI QA](evidence/procurement-hnr-local-e2e.md)
+Para HNR, usar los [escenarios de evidencia](evidence/procurement-hnr-local-e2e.md)
 para contrastar payload, persistencia y evidencia de rechazos o duplicados.
+
+Para verificar persistencia, seguir las [consultas de solo lectura ASI QA](sql-queries.md#persistencia-hnr-en-asi-qa).
+Correlacionar por nómina y documento la captura Procurement con el
+`jobExecutionId` de control y el UUID de la captura NOMFACTRES. La
+consulta distingue `NUM_DOCHON` del folio interno asignado por Procurement.
 
 ## Checklist antes de ejecutar
 

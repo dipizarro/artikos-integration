@@ -1,5 +1,64 @@
 # Consultas SQL operativas
 
+Las consultas de esta guía son de solo lectura.
+
+## Persistencia HNR en ASI QA
+
+Consultar con permisos de lectura en el esquema de QA usado por Procurement.
+Confirmar nombres físicos y claves antes de usar las consultas de negocio.
+Los nombres siguientes se basan en el modelo y la consulta de duplicados
+del [commit de Procurement](https://github.com/dipizarro/procurement-main/commit/0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809).
+Los nombres JSON, en particular los del análisis RUT, pueden diferir de los físicos.
+
+```sql
+SELECT table_name, column_name, data_type, data_precision, data_scale, nullable
+FROM all_tab_columns
+WHERE owner = UPPER(:owner_qa)
+  AND table_name IN ('HNR_DOCUMT', 'HNR_DOCUMT_DET', 'HNR_DOCUMT_DET_RUT')
+ORDER BY table_name, column_id;
+
+SELECT c.table_name, c.constraint_type, c.constraint_name,
+       k.position, k.column_name, c.r_owner, c.r_constraint_name
+FROM all_constraints c
+JOIN all_cons_columns k
+  ON k.owner = c.owner AND k.constraint_name = c.constraint_name
+WHERE c.owner = UPPER(:owner_qa)
+  AND c.table_name IN ('HNR_DOCUMT', 'HNR_DOCUMT_DET', 'HNR_DOCUMT_DET_RUT')
+  AND c.constraint_type IN ('P', 'U', 'R')
+ORDER BY c.table_name, c.constraint_name, k.position;
+```
+
+Tomar empresa, período, RUT numérico y `NUM_DOCHON` del JSON correlacionado.
+Usar el tipo de cabecera `BHE`. El folio interno `NUM_FOL_DOCUMT` lo genera
+Procurement. Si el diccionario confirma los nombres, consultar:
+
+```sql
+SELECT cod_tip_documt, cod_empres, num_periodo, num_rut, num_dochon,
+       num_fol_documt, fec_comprb, cod_cuenta, mto_totl_hnr, mto_retn_hnr, mto_neto_hnr
+FROM ASI.HNR_DOCUMT
+WHERE TRIM(cod_tip_documt) = :tipo AND cod_empres = :empresa
+  AND num_periodo = :periodo AND num_rut = :rut AND num_dochon = :num_dochon;
+
+SELECT num_lin_dochon, cod_cuenta, cod_ccosto, mto_tot_item, pct_retn, mto_retn_item
+FROM ASI.HNR_DOCUMT_DET
+WHERE TRIM(cod_tip_documt) = :tipo AND cod_empres = :empresa
+  AND num_periodo = :periodo AND num_rut = :rut AND num_dochon = :num_dochon
+ORDER BY num_lin_dochon;
+
+SELECT hnr_num_rut, num_rut, num_lin_dochon, a_ind_vige
+FROM ASI.HNR_DOCUMT_DET_RUT
+WHERE TRIM(cod_tip_documt) = :tipo AND cod_empres = :empresa
+  AND num_periodo = :periodo AND hnr_num_rut = :rut AND num_dochon = :num_dochon
+ORDER BY num_lin_dochon, num_rut;
+```
+
+Comparar cabecera, orden de líneas, retención decimal y análisis RUT con el
+payload. El JSON lleva un objeto de análisis por documento; Procurement lo
+persiste asociado a sus líneas. Para un duplicado reconocido, contrastar la
+misma clave antes y después de la repetición autorizada y comprobar que se
+conserva el conjunto original. El código `-20` clasifica el resultado
+funcional, mientras que las consultas comprueban la persistencia.
+
 Estas consultas son de apoyo para soporte y operacion. Ajustar nombres de schema si el usuario Oracle no apunta directamente al schema de la aplicacion.
 
 ## CONTROL_NOMINA

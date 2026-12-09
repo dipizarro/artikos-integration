@@ -176,7 +176,7 @@ operation=PROCUREMENT_POST_DOCUMENT
 ### Timeout / conectividad
 
 - No existe una respuesta confiable del servicio.
-- La nómina puede quedar `ERROR` y el job `FAILED`.
+- El error individual controlado queda `NOK` y el batch considera el documento siguiente. Revisar si hubo además un fallo fatal antes de diagnosticar un job `FAILED`.
 - Antes de reintentar, confirmar si Procurement alcanzó a producir efectos parciales.
 
 ### HTTP 5xx
@@ -201,8 +201,8 @@ operation=PROCUREMENT_POST_DOCUMENT
 
 La implementación considera:
 
-- `statusCode=0`: OK;
-- `statusCode=-20` con mensaje de duplicado: OK idempotente;
+- HTTP 2xx con `statusCode=0`: OK;
+- `statusCode=-20` en una respuesta funcional interpretable: OK idempotente;
 - otro `statusCode` funcional: NOK.
 
 Un duplicado reconocido no debe tratarse automáticamente como incidente.
@@ -219,6 +219,20 @@ Revisar:
 Consultar `environments-and-dependencies.md` para valores/ownership sin copiar secretos.
 
 ### Procurement respondió OK pero el documento no aparece en ASI
+
+Para HNR en QA, correlacionar la nómina y el ID de documento con el UUID de
+captura Procurement. La clave documental incluye tipo de cabecera `BHE`,
+empresa, período, RUT numérico y `NUM_DOCHON`. El folio interno se asigna
+en Procurement. Usar el [SQL de solo lectura](sql-queries.md#persistencia-hnr-en-asi-qa)
+y confirmar la partición y ambiente efectivos.
+
+En HNR, un error por folio previo nulo o por truncamiento de `PCT_RETN`
+requiere contrastar la versión efectiva de Procurement con las
+[correcciones de folio y decimal](procurement-integration.md#correcciones-en-procurement-para-hnr).
+Para `ORA-01400` sobre `FEC_COMPRB`, comparar `Cabecera.Fecha_Nomina`
+con el JSON generado. Para `ORA-02291`, revisar las claves maestras
+y la integridad referencial en ASI QA. Un `-20` reconocido queda OK
+idempotente; contrastar su clave con el documento previo.
 
 No asumir que falló `atk-nomina-batch`.
 

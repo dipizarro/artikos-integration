@@ -1,10 +1,17 @@
-# Arquitectura — Estado productivo
+# Arquitectura — CMP productivo y HNR preliminar
 
 ## 1. Objetivo
 
 `atk-nomina-batch` es un servicio de integración batch desplegado en producción, responsable de procesar nóminas de documentos contables provenientes de Artikos e integrarlas con Procurement / ASI.
 
 Este documento describe la arquitectura actualmente implementada (`as-built`). Los modos de replay local, diagnóstico, simulación y administración son mecanismos auxiliares de soporte y pruebas; no forman parte del flujo productivo normal.
+
+CMP y HNR comparten el job, parser, orquestación, lookup ASI, cliente
+Procurement, control funcional y generador NOMFACTRES. La familia se
+resuelve por `Tipo_Documento` y selecciona el mapper. HNR conserva su guard
+de pruebas y está pendiente de liberación. La captura Procurement y SOAP
+Artikos es transversal y opcional en `local` y `qa`. Ver la
+[vista lógica](diagramas/arquitectura-artikos-procurement-asi.svg).
 
 Para una descripción detallada de clases, servicios, contratos y comportamiento interno consultar [`documentacion-tecnica-artikos-asi.md`](documentacion-tecnica-artikos-asi.md).
 

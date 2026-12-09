@@ -21,7 +21,9 @@ Clases principales:
 - `GrlMaeItemDetRepository`
 - `ProcurementMappingLookupService`
 
-El lookup usa el mismo datasource Oracle de la aplicacion, donde tambien viven `CONTROL_NOMINA` y la metadata Spring Batch `BATCH_*`.
+El lookup usa el datasource APP, que comparte con `CONTROL_NOMINA`.
+La metadata `BATCH_*` usa el datasource BATCH. CMP y HNR comparten el
+lookup por empresa y distribución.
 
 ## Campos de busqueda actuales
 
@@ -29,8 +31,8 @@ El lookup usa el mismo datasource Oracle de la aplicacion, donde tambien viven `
 | --- | --- | --- |
 | `COD_EMPRES` | `Nomina.cabecera.msgTo`, resuelto por `ArtikosCompanyMapper` | Filtra la empresa ASI antes de homologar la cuenta. |
 | `COD_CUENTA` | `DistribucionContable.codCuentaContable` | Cuenta contable de la linea Artikos. |
-| `COD_SISTEM` | `procurement.mapping.cod-sistem` | Filtro operativo actual, default `CM`. |
-| `COD_IMPSTO` | Regla adapter | `IVA` si `Monto_Neto > 0`; si no, `EXE`. |
+| `COD_SISTEM` | Configuración de la familia | CMP `procurement.mapping.cod-sistem`, default `CM`. HNR `procurement.mapping.hnr.cod-sistem`, default `HO`. |
+| `COD_IMPSTO` | Regla CMP o configuración HNR | CMP `IVA` si `Monto_Neto > 0` y `EXE` en el resto. HNR `procurement.mapping.hnr.cod-impsto`, default `RET` aun si no hay retención monetaria. |
 | `A_IND_VIGE` | Constante | Solo registros vigentes `V`. |
 | `NUM_PERIODO` | `MAX(NUM_PERIODO)` en ASI | Se usa el periodo mas alto disponible para la misma empresa/cuenta/sistema/impuesto/vigencia. |
 
@@ -75,7 +77,7 @@ El detalle encontrado entrega `NUM_PERIODO`, `COD_MONEDA`, `COD_CONTBL`, `COD_TI
 
 ## Regla COD_IMPSTO
 
-Regla implementada actualmente:
+Regla implementada para CMP:
 
 - `Monto_Neto > 0` -> `IVA`
 - `Monto_Neto <= 0` o nulo -> `EXE`
@@ -87,7 +89,9 @@ Esta regla queda pendiente de validacion final con negocio. Si negocio confirma 
 - Si no hay detalle vigente en `GRL_MAE_ITEM_DET`, el mapper falla con `ProcurementMappingException`.
 - Si hay mas de un detalle vigente en el periodo mas alto para la misma empresa/cuenta/sistema/impuesto, el mapper falla por ambiguedad e informa filtros, cantidad y hasta 10 mappings candidatos.
 - Si existe detalle, pero no existe maestro vigente en `GRL_MAE_ITEM`, el mapper falla.
-- Si las lineas de un documento devuelven distintos `COD_CONTBL`, el mapper falla para evitar enviar un header inconsistente.
+- Con códigos contables distintos, CMP rechaza el mapping de cabecera. HNR
+  informa cabecera nula para ese campo y conserva los códigos por línea.
+  Ver [matriz HNR](procurement-mapping.md#mapping-hnr-issues-42-y-33).
 
 ## Fuera de alcance actual
 

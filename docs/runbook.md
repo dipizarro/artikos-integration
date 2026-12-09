@@ -285,10 +285,10 @@ operation=PROCUREMENT_POST_DOCUMENT
 
 Interpretación funcional conocida:
 
-- `statusCode=0`: documento OK;
-- `statusCode=-20` con mensaje de duplicado: éxito idempotente; se informa como OK;
-- otro `statusCode` funcional: documento NOK;
-- timeout, HTTP `5xx`, respuesta no parseable o error de lookup/mapping: puede llevar la nómina a `ERROR` y el job a `FAILED`.
+- HTTP 2xx con `statusCode=0` informa OK.
+- Un duplicado funcional reconocido, incluido `statusCode=-20`, informa OK idempotente.
+- Otro rechazo funcional, timeout, HTTP `5xx`, respuesta no parseable o fallo de mapping individual controlado informa NOK y permite continuar.
+- Un fallo fatal de nómina, infraestructura o Artikos se trata según la [política de errores](error-handling.md).
 
 Si Procurement respondió satisfactoriamente pero el documento no aparece en ASI, no asumir falla del adapter. La investigación debe continuar en Procurement/ASI según ownership documentado.
 
@@ -335,9 +335,17 @@ Antes de ejecutar una nómina real en modo remoto completo se recomienda validar
 
 El procedimiento completo está en [`artikos-replay-local.md`](artikos-replay-local.md).
 
+HNR permanece en pruebas controladas. Usar el mismo archivo local, comando
+Maven y batch que CMP con el guard HNR activo. Con el `jobExecutionId`
+devuelto, revisar el estado y los conteos de `CONTROL_NOMINA`, recuperar el
+NOMFACTRES local y correlacionar las capturas JSON/SOAP. Contrastar en QA
+la cabecera, líneas y análisis RUT con las
+[consultas de solo lectura](sql-queries.md#persistencia-hnr-en-asi-qa).
+
 ### Ejecución remota controlada
 
-Para una validación remota real consultar [`artikos-remote-e2e.md`](artikos-remote-e2e.md).
+Para una validación remota real de CMP consultar [`artikos-remote-e2e.md`](artikos-remote-e2e.md).
+La certificación remota de HNR está pendiente.
 
 No utilizar procedimientos de prueba como sustituto de la operación productiva normal.
 
@@ -367,15 +375,9 @@ Ejecutar siempre primero en simulación:
 }
 ```
 
-Solo después de revisar el resultado y contar con autorización:
-
-```json
-{
-  "retentionDays": 30,
-  "dryRun": false,
-  "includeFailed": false
-}
-```
+La simulación permite evaluar candidatos. Una ejecución de mantenimiento
+que escriba en metadata requiere su propio procedimiento administrativo
+y autorización, fuera del diagnóstico normal de HNR y CMP.
 
 Reglas:
 

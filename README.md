@@ -32,6 +32,13 @@ Artikos NOMFACTERP -> Adapter atk-nomina-batch -> Procurement /api/v1/document -
 
 El servicio consulta nóminas disponibles en Artikos, confirma la recepción, transforma los documentos contables al contrato requerido por Procurement, envía los documentos uno a uno, genera el XML de resultado para Artikos y registra el control funcional del proceso en Oracle.
 
+**CMP** es el flujo productivo. **HNR** está implementado para pruebas
+controladas y tiene persistencia en ASI QA reportada. Su liberación y la
+certificación remota con Artikos siguen pendientes. Consultar el
+[as-built técnico](docs/documentacion-tecnica-artikos-asi.md), el
+[replay CMP/HNR](docs/artikos-replay-local.md) y las
+[definiciones de liberación](docs/procurement-mapping.md#definiciones-pendientes-para-liberar-hnr).
+
 El estado funcional de cada nómina se almacena en la tabla `CONTROL_NOMINA`. La metadata técnica de ejecución queda registrada en las tablas Spring Batch `BATCH_*`.
 
 El contrato productivo inicial expone únicamente el endpoint de inicio del batch y el endpoint de health. Los endpoints operativos, diagnósticos y administrativos quedan deshabilitados por defecto en QA/PROD.

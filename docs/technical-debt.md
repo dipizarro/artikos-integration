@@ -75,12 +75,12 @@ Abordado en Sprints 9.0 a 9.7:
 
 - Mapper Artikos -> Procurement CMP implementado.
 - DTOs Procurement serializan con nombres JSON esperados.
-- `HNR` queda fuera de alcance.
+- HNR está implementado y validado parcialmente en QA bajo el guard de pruebas. Su liberación permanece pendiente.
 - Cliente HTTP Procurement implementado en Sprint 9.1 para `POST /api/v1/document`.
 - Timeouts y URL Procurement quedan configurables.
-- `statusCode=0` se interpreta como OK y `statusCode!=0` como NOK funcional.
+- HTTP 2xx con `statusCode=0` se interpreta como OK. Los duplicados reconocidos también quedan OK.
 - Integracion al processor batch implementada en Sprint 9.2, controlada por `procurement.integration.enabled`.
-- Errores tecnicos/mapping Procurement marcan `CONTROL_NOMINA` como `ERROR` y fallan el job.
+- Los errores técnicos y de mapping individuales controlados quedan `NOK`; el batch continúa la nómina.
 - Idempotencia inicial implementada en Sprint 9.3 sin tabla adicional: `CONTROL_NOMINA` controla reproceso por nomina y duplicados Procurement conocidos se tratan como OK idempotente.
 - Respuesta real `statusCode=-20` de Procurement formalizada como OK idempotente en Sprint 9.3.1.
 - Modo `artikos.source.mode=local-xml` implementado para pruebas end-to-end tecnicas con XML local cuando QA Artikos no tenga nominas disponibles.
@@ -103,13 +103,28 @@ Pendiente:
 - Validar regla `COD_IMPSTO` con negocio.
 - Validar comportamiento final si una nomina trae lineas con distintos `COD_CONTBL`.
 - Validar `NUM_PERIODO` contra periodo abierto ASI.
-- Revisar si `CONTROL_NOMINA` debe agregar empresa/profile en una evolucion futura para evitar ambiguedad por `NUMERO_NOMINA`.
+- Evaluar si la búsqueda de reproceso debe incluir empresa. El modelo registra `COD_EMPRES` y la búsqueda actual usa `NUMERO_NOMINA`.
 - Definir estados funcionales y reintentos finos para Procurement.
 - Validar funcionalmente el mapeo con nominas reales cuando Artikos QA vuelva a entregar documentos procesables.
 - Validar `NOMFACTCONFIR` y `NOMFACTRES` reales contra Artikos QA con nominas en estado correcto.
 - Validar catalogo formal de errores Procurement.
 - Validar con mas nominas reales despues de la primera ejecucion remota.
 - Validar operacion productiva detras de CONC/Kong.
+
+### Deuda de liberación HNR
+
+- Resolver [#32](https://github.com/dipizarro/artikos-integration/issues/32)
+  con los responsables funcionales. Confirmar montos, distribución y origen
+  de la retención, y retirar la propiedad temporal `procurement.mapping.hnr.pct-retn`.
+- Completar pruebas de maestros y casos nulos y certificar Artikos remoto.
+  Quedan abiertos el tipo HNR y el significado de `Monto` en NOMFACTRES.
+  Mantener el guard hasta la aprobación del flujo.
+- Acordar con Procurement el tratamiento de concurrencia para el folio HNR.
+  `MAX + 1` evita el fallo ante nulos, pero dos transacciones de la misma
+  empresa y período pueden leer el mismo máximo. Revisar unicidad y el
+  comportamiento de altas simultáneas antes de la liberación.
+- Seguir la [matriz de pendientes](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr)
+  y la [evidencia de QA](evidence/procurement-hnr-local-e2e.md) para #34, #35 y #27.
 
 ## Contrato REST y errores
 

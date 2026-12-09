@@ -13,8 +13,8 @@ La aplicacion distingue errores tecnicos de integracion, rechazos funcionales de
 | Documento NOK | COMPLETED | NOK | Informar resultado |
 | Procurement NOK funcional | COMPLETED | NOK | Informar resultado |
 | Procurement duplicado conocido | COMPLETED | OK si no hay otros NOK | `statusCode=-20`; tratar como OK idempotente |
-| Procurement error tecnico | FAILED | ERROR | Detener sin enviar NOMFACTRES |
-| Procurement mapping error | FAILED | ERROR | Detener sin enviar NOMFACTRES |
+| Error técnico Procurement individual controlado | COMPLETED si el resto del flujo concluye | NOK | Continuar e informar el documento en NOMFACTRES |
+| Error de mapping individual controlado CMP/HNR | COMPLETED si el resto del flujo concluye | NOK | Continuar e informar el documento en NOMFACTRES |
 | NOMFACTRES error | FAILED | ERROR | Detener |
 | Oracle error | FAILED | incierto | Detener |
 
@@ -27,7 +27,7 @@ Los errores de integracion se clasifican con `IntegrationErrorType`:
 - `XML_PARSING_ERROR`: la respuesta SOAP no puede parsearse como nomina valida.
 - `NOMINA_CONFIRM_ERROR`: Artikos rechaza `NOMFACTCONFIR`.
 - `NOMINA_PROCESSING_ERROR`: falla interna procesando la nomina.
-- `PROCUREMENT_MAPPING_ERROR`: falla mapeando Artikos hacia request CMP Procurement o falta configuracion requerida.
+- `PROCUREMENT_MAPPING_ERROR`: falla de mapping de un documento hacia CMP o HNR.
 - `PROCUREMENT_TECHNICAL_ERROR`: falla tecnica consumiendo Procurement, incluyendo timeout, conexion, HTTP `5xx`, serializacion o respuesta no parseable.
 - `NOMINA_RESULT_ERROR`: Artikos rechaza `NOMFACTRES` o falla su envio.
 - `ORACLE_CONTROL_ERROR`: falla persistiendo estado funcional en `CONTROL_NOMINA`.
@@ -37,20 +37,24 @@ Los errores de integracion se clasifican con `IntegrationErrorType`:
 
 El job termina `COMPLETED` cuando Artikos responde que no hay mas nominas para procesar. Tambien termina `COMPLETED` si se alcanza `maxNominas`, porque ese parametro es un limite operativo de seguridad y no un error funcional.
 
-El job termina `FAILED` ante errores tecnicos de fetch, rechazo de confirmacion, errores tecnicos/mapping de Procurement, rechazo o falla de `NOMFACTRES`, y errores Oracle que impiden registrar o actualizar `CONTROL_NOMINA`.
+El job termina `FAILED` ante errores fatales de fetch, rechazo de confirmación, rechazo o falla de `NOMFACTRES`, fallos fuera de la frontera documental y errores Oracle que impiden registrar o actualizar `CONTROL_NOMINA`.
 
 ## Procurement
 
 Procurement distingue respuesta funcional de falla tecnica:
 
-- `statusCode=0`: documento `OK`.
+- HTTP 2xx y `statusCode=0`: documento `OK`.
 - `statusCode=-20`: documento `OK` idempotente. El job continua y el documento cuenta como OK.
 - `statusCode!=0` con mensaje de duplicado conocido: documento `OK` idempotente como fallback.
 - `statusCode!=0` sin mensaje de duplicado conocido: documento `NOK`. El job continua, se genera `NOMFACTRES` y la nomina queda `NOK` si Artikos acepta el resultado.
 - timeout, conexion, HTTP `5xx`, serializacion o respuesta no parseable: `PROCUREMENT_TECHNICAL_ERROR`.
-- error de mapeo Artikos -> CMP o propiedad requerida ausente: `PROCUREMENT_MAPPING_ERROR`.
+- error de mapping Artikos → CMP o HNR: `PROCUREMENT_MAPPING_ERROR`.
 
-Ante `PROCUREMENT_TECHNICAL_ERROR` o `PROCUREMENT_MAPPING_ERROR`, `CONTROL_NOMINA` queda `ERROR`, el job termina `FAILED` y no se informa `NOMFACTRES` para esa nomina.
+En el recorrido documental, `ProcurementDocumentProcessingService`
+convierte las excepciones individuales controladas en `NOK` y continúa.
+El cliente aplica primero la clasificación técnica HTTP/red y de errores
+de infraestructura en el cuerpo. El detector de duplicados evalúa las
+respuestas funcionales que llegan al mapper.
 
 Mensajes de duplicado reconocidos actualmente:
 
@@ -71,8 +75,12 @@ Los endpoints de estado y resumen de batch exponen `exitDescription` y `error` c
 `CONTROL_NOMINA` registra el estado funcional por nomina:
 
 - `PROCESSING`: nomina tomada para procesamiento.
-- `OK`: documentos procesados sin NOK y resultado enviado correctamente.
-- `NOK`: documentos procesados con observaciones funcionales, resultado enviado correctamente.
+- `OK`: documentos procesados sin NOK y resultado completado.
+- `NOK`: al menos un documento con rechazo o error individual controlado y resultado completado.
 - `ERROR`: error que detuvo confirmacion, procesamiento tecnico o envio de resultado.
 
 Los mensajes de error se truncan a 500 caracteres para respetar el largo de la columna Oracle.
+
+En replay local el writer completa el control con el resultado consolidado
+sin envío a Artikos. El dry-run almacena el resultado simulado sin completar
+el control funcional.

@@ -439,6 +439,15 @@ La inserción del documento contable final en ASI es responsabilidad de Procurem
 
 ## 11. Procurement
 
+CMP productivo y HNR de pruebas comparten cliente, endpoint y datasources
+APP y BATCH. HNR exige perfiles Spring `local` y/o `qa`, XML local y
+confirmación y resultado deshabilitados. Antes de un POST HNR autorizado,
+verificar operacionalmente los destinos efectivos de Procurement y ambos
+datasources de QA. Las dos capturas son opcionales y se habilitan con
+`procurement.diagnostics.capture-enabled` y `artikos.diagnostics.capture-enabled`
+en el [mismo archivo local](artikos-replay-local.md#paso-2-configurar-modo-local-xml).
+La habilitación de capturas no habilita el procesamiento ni el envío.
+
 Procurement es una dependencia REST de `atk-nomina-batch`.
 
 Flujo:

@@ -1,5 +1,9 @@
 # Procurement functional closure
 
+Este documento conserva el cierre histórico de CMP. Para el as-built actual,
+incluida la continuidad tras errores individuales y el alcance HNR
+controlado, consultar la [integración Procurement](procurement-integration.md).
+
 ## Objetivo
 
 Documentar el cierre funcional de la integracion Procurement del servicio `atk-nomina-batch` y dejar una base de evidencia sanitizada para la validacion QA real con Artikos.

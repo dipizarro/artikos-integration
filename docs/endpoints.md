@@ -85,7 +85,11 @@ La configuracion enmascarada nunca debe exponer tokens completos. Los valores se
 
 ### Procurement diagnostic usage
 
-Este endpoint no confirma nomina en Artikos, no escribe `CONTROL_NOMINA` y no envia `NOMFACTRES`. Solo toma el XML SOAP local configurado en `atk.batch.sample-file` o un `rawXml` enviado en el request, selecciona un documento, lo mapea a CMP y llama Procurement.
+El diagnóstico toma el XML configurado en `atk.batch.sample-file` o el
+`rawXml` del request y mapea un documento CMP o HNR según su tipo Artikos.
+`/preview` devuelve el payload y `/test` usa el cliente Procurement. HNR
+aplica su guard en ambos. La confirmación Artikos, `CONTROL_NOMINA` y
+`NOMFACTRES` corresponden al flujo batch.
 
 ```http
 POST /api/v1/dev/procurement/documents/test

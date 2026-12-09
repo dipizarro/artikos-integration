@@ -13,7 +13,9 @@ Artikos NOMFACTERP real
   -> CONTROL_NOMINA
 ```
 
-Esta guia es operacional. No agrega endpoints, no cambia DDL y no modifica Procurement.
+Esta guía aplica a CMP. HNR está implementado únicamente para replay bajo
+el guard de pruebas y su certificación remota queda pendiente. Para HNR,
+usar el [procedimiento local](artikos-replay-local.md).
 
 ## Precondiciones
 
@@ -202,7 +204,7 @@ ORDER BY CREATED_AT DESC;
 | Lookup ASI faltante | `PROCUREMENT_MAPPING_ERROR`. | Revisar `GRL_MAE_ITEM_DET`, `GRL_MAE_ITEM`, cuenta, sistema e impuesto. |
 | Procurement duplicado | `statusCode=-20`. | Validar que se trate de duplicado esperado; adapter lo informa OK idempotente. |
 | Procurement NOK funcional | `TOTAL_NOK > 0`, `CONTROL_NOMINA=NOK`. | Revisar mensaje funcional y confirmar si debe informarse a Artikos como NOK. |
-| Procurement tecnico | Job `FAILED`, `CONTROL_NOMINA=ERROR`. | Revisar disponibilidad Procurement, HTTP status, timeout o body no parseable. |
+| Procurement técnico individual controlado | Documento `NOK` y continuidad. `CONTROL_NOMINA=NOK` si se completa la nómina. | Revisar disponibilidad Procurement, HTTP, timeout o cuerpo no parseable. |
 | Rechazo `NOMFACTRES` | Job `FAILED`, `CONTROL_NOMINA=ERROR`. | Confirmar formato y estado esperado en Artikos antes de reintentar. |
 | Oracle error | Job `FAILED`. | Revisar conexion, constraints, metadata Batch y `CONTROL_NOMINA`. |
 

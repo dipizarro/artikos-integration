@@ -1,5 +1,19 @@
 # Release notes
 
+## HNR — borrador de versión no liberada
+
+- Base revisada del Adapter `e3ef2ebd917c22a7802effc9dcb68267fc057514`.
+- Implementados routing 885/886, payload HNR, lookup y batch compartidos
+  con CMP, NOMFACTRES local y captura opcional Procurement y Artikos.
+- Persistencia y visibilidad ASI QA reportadas. Las correcciones de folio
+  y precisión decimal de Procurement están integradas en `main`.
+- Pendientes de liberación: [definiciones funcionales y operativas](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr),
+  retiro de `PCT_RETN` temporal, revisión de concurrencia y certificación
+  remota Artikos. El guard HNR sigue activo.
+
+La revisión documental #35 deja abiertos #32, #34, #35 y la épica #27.
+El historial de release CMP continúa debajo.
+
 ## 0.0.1-SNAPSHOT - Initial infrastructure candidate
 
 ### Delivered functionality

@@ -1,5 +1,16 @@
 # Delivery checklist
 
+## Puerta de liberación HNR — pendiente
+
+- [x] As-built preliminar y regresión CMP/HNR sobre la base del Adapter.
+- [x] Persistencia y visibilidad en ASI QA reportadas para los casos de fábrica.
+- [ ] Cerrar el mapping funcional #32 y retirar el porcentaje temporal de retención.
+- [ ] Confirmar maestros, concurrencia de folios y aceptación de NOMFACTRES con Artikos QA.
+- [ ] Obtener aprobación funcional y operativa y definir la habilitación del guard para la liberación.
+
+Ver la [matriz de pendientes](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr)
+y la [evidencia HNR](evidence/procurement-hnr-local-e2e.md).
+
 Este checklist acompaña el ciclo productivo descrito en `docs/release-and-deployment.md`.
 
 ## Antes del PR / merge corporativo

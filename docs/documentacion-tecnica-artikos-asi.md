@@ -12,7 +12,7 @@ El contenido se basa exclusivamente en código, propiedades, migraciones, prueba
 
 El documento cubre la arquitectura, componentes, flujo funcional, contratos, persistencia, configuración, manejo de errores, idempotencia, despliegue, validación, consideraciones productivas y diagnóstico técnico de la solución.
 
-Una precisión de alcance: el código del adapter no inserta directamente documentos en tablas Procurement/ASI. Envía un contrato JSON CMP al endpoint de Procurement; la persistencia documental en ASI es responsabilidad del servicio Procurement. El adapter sí accede directamente a `CONTROL_NOMINA`, `GRL_MAE_ITEM`, `GRL_MAE_ITEM_DET` y a la metadata `BATCH_*`.
+El Adapter envía un JSON CMP o HNR al mismo endpoint de Procurement. Procurement persiste los documentos en ASI. El Adapter accede a `CONTROL_NOMINA`, a la metadata `BATCH_*` y, para lectura, a `GRL_MAE_ITEM` y `GRL_MAE_ITEM_DET`.
 
 Los procedimientos operativos detallados, mantenimiento, troubleshooting extendido, ambientes y ciclo de release/despliegue se mantienen en documentos especializados del repositorio y se referencian al final para evitar duplicación.
 
@@ -22,13 +22,13 @@ Este documento está dirigido principalmente a desarrolladores, mantenedores, pe
 
 ### 1.4 Estado y baseline documental
 
-La presente documentación representa el estado **as-built** de la solución al cierre del proyecto y debe utilizarse como referencia técnica del sistema productivo.
+Esta revisión as-built separa la línea productiva CMP de la implementación preliminar HNR validada parcialmente en QA. La revisión HNR corresponde al código del Adapter en `e3ef2ebd917c22a7802effc9dcb68267fc057514`, rama `feat/issue-34-hnr-integration-tests`.
 
 - Repositorio de referencia de entrega: `artikos-integration` (GitLab cliente).
 - Fuente maestra editable: `docs/documentacion-tecnica-artikos-asi.md`.
 - Branch de referencia: `main`.
 - Tag productivo de referencia: `v1.0.0`.
-- Estado de la solución: productiva / cierre de proyecto.
+- Estado de liberación: CMP productivo. HNR implementado para pruebas controladas, con aprobación funcional, validación remota y liberación pendientes.
 
 El archivo Word de entrega generado a partir de esta documentación constituye un artefacto formal de publicación. Las modificaciones futuras deben realizarse primero sobre esta fuente versionada y luego regenerar una nueva versión del entregable.
 
@@ -72,7 +72,7 @@ La versión Word incorpora adicionalmente la figura formal de arquitectura almac
 | --- | --- |
 | Artikos | Publicar nóminas y recibir confirmación y resultado consolidado |
 | `atk-nomina-batch` / `artikos-integration` | Orquestar el proceso, transformar datos, aplicar mapping/homologación, controlar estado e integrar sistemas |
-| Procurement | Recibir el contrato CMP y gestionar la persistencia documental hacia ASI |
+| Procurement | Recibir los contratos CMP y HNR por el mismo endpoint y gestionar la persistencia documental hacia ASI |
 | ASI / Oracle | Proveer homologaciones y persistir/controlar información funcional y técnica según la responsabilidad de cada componente |
 
 El límite más importante es que `artikos-integration` no ejecuta la inserción documental final en ASI. Su responsabilidad termina en la construcción y envío del contrato esperado por Procurement, además de sus propios controles y lookups Oracle.
@@ -141,16 +141,16 @@ Existen `NominaItemReader`, `NominaDocumentoItemReader`, `NominaItemProcessor`, 
 
 1. Un usuario o sistema invoca `POST /api/v1/nominas/batch/start`.
 2. El adapter responde HTTP 202 con el identificador de ejecución y continúa en segundo plano.
-3. El reader consulta Artikos con `NOMFACTERP` para VIDA o GENERALES.
+3. El reader obtiene la nómina para VIDA o GENERALES desde `NOMFACTERP` en modo remoto, o desde el XML autorizado en replay.
 4. Si Artikos informa que no existen nóminas, el reader termina y el job queda `COMPLETED`. `maxNominas` es sólo un límite de seguridad.
 5. Para una nómina nueva, el processor registra `CONTROL_NOMINA=PROCESSING` con `JOB_EXECUTION_ID`, `NUMERO_NOMINA` y empresa.
 6. Si no es `dryRun`, la fuente es remota y la confirmación está habilitada, envía `NOMFACTCONFIR` con `EstadoRespuesta=0`.
-7. Se recorren los documentos. El mapper deriva campos desde el XML y consulta homologaciones en `GRL_MAE_ITEM_DET`, validando el maestro vigente en `GRL_MAE_ITEM`.
+7. Se recorren los documentos. El mapper CMP o HNR deriva campos desde el XML y consulta homologaciones en `GRL_MAE_ITEM_DET`, validando el maestro vigente en `GRL_MAE_ITEM`.
 8. Con integración habilitada se efectúa un POST por documento a Procurement. Procurement es el componente que inserta en ASI; el adapter no contiene esa sentencia SQL.
-9. `statusCode=0` es OK; `-20` o un duplicado reconocido es OK idempotente; otro rechazo funcional es NOK.
+9. HTTP 2xx con `statusCode=0` es OK. Un `-20` interpretable u otro duplicado reconocido es OK idempotente. Los demás rechazos funcionales son NOK.
 10. Se consolida `CantidadInformados`, `CantidadOK` y `CantidadNOK`, y se construye el XML `NOMFACTRES`.
 11. El writer envía `NOMFACTRES` a Artikos, salvo en dry-run, modo XML local o si el envío está deshabilitado.
-12. Si Artikos acepta el resultado, `CONTROL_NOMINA` termina `OK` cuando no hay documentos NOK o `NOK` cuando existe al menos uno.
+12. Al completarse el resultado, `CONTROL_NOMINA` termina `OK` cuando no hay documentos NOK o `NOK` cuando existe al menos uno. En replay local se completa sin envío SOAP. El dry-run conserva el resultado simulado.
 13. Un rechazo funcional de Procurement, un error técnico Procurement o un error de mapping ocurrido dentro del procesamiento individual se convierte en un resultado documental `NOK`; el loop continúa con los documentos siguientes y el resumen se informa mediante `NOMFACTRES`. En cambio, un error que impida construir un resultado confiable de la nómina —por ejemplo, una falla de confirmación, de procesamiento fuera de la frontera documental, de persistencia de control o de envío del resultado— puede marcar `ERROR`, fallar el job y evitar el envío de `NOMFACTRES`.
 
 Artikos presenta estados previos relevantes observados en la documentación y pruebas del repo: `NOMFACTCONFIR` requiere la nómina en “En Integración” y `NOMFACTRES` en “Recibida”. Un rechazo funcional se expresa con `MsgStatus=1`.
@@ -275,7 +275,7 @@ La ruta por defecto en properties es `/api/v1/document`, pero Azure App Configur
 }
 ```
 
-El contrato completo incluye además fechas, tipo de cambio, descuentos, exento/afecto y montos unitarios. Las claves `CMP_DOCUMT`, `CMP_DOCUMT_DET` y `CMP_DOCUMT_DET_RUT` son secciones del payload y evidencian el modelo downstream; el repo no contiene DDL ni JPA para afirmar la estructura física de tablas documentales ASI con esos nombres.
+El ejemplo corresponde al contrato CMP productivo. Para HNR, la raíz informa `HNR` y `CMP: null`. La rama HNR incluye `HNR_DOCUMT` (cabecera `BHE`), `HNR_DOCUMT_DET` (una línea por distribución, en orden) y `HNR_DOCUMT_DET_RUT` (un análisis de RUT por documento). Consultar el [contrato y los ejemplos sintéticos](procurement-integration.md#request). El esquema físico de ASI se contrasta por diccionario en QA.
 
 ### 6.4 NOMFACTRES
 
@@ -294,15 +294,18 @@ El contrato completo incluye además fechas, tipo de cambio, descuentos, exento/
 
 Este XML se transporta escapado dentro del mismo envelope connector mostrado para confirmación, usando `MSgCode=NOMFACTRES` y un token de resultado independiente.
 
+El XML consolidado HNR comparte el generador CMP. Conserva `Id_Documento`, el RUT original y `Monto_Total`. Usa `Tipo_ERP` cuando existe y el tipo Artikos 885/886 cuando está vacío. La aceptación de 885/886 frente a BHE y de bruto frente a líquido sigue pendiente con Artikos. Ver [ejemplo HNR sanitizado](evidence/nomfactres-hnr-sample-sanitized.xml).
+
 ## 7. Mapping Procurement / ASI
 
-- `Tipo_ERP` determina el tipo de documento: `FEC/33`, `FCE/34`, `NDC/56`, `ECC/61`. Otro valor genera `ProcurementMappingException` (“Unsupported Artikos Tipo_ERP…”).
+- `NominaXmlParserService` carga cabecera, documentos, conciliaciones y distribuciones al dominio común. `ArtikosDocumentFamilyResolver` clasifica por `Tipo_Documento`: 33/34/56/61 → CMP, 885/886 → HNR. Un tipo ausente o desconocido produce error individual de mapping.
+- CMP homologa la cabecera desde `Tipo_ERP`. HNR homologa 885/886 a `BHE` desde `Tipo_Documento`. La familia selecciona el mapper dentro del mismo recorrido documental.
 - `Msg_To` determina empresa: VIDA `001` y GENERALES `002` según los alias aceptados por el mapper.
 - `USO_IVA` admite `U`, `R`, `N`; vacío usa `U`.
-- Por distribución se consulta `GRL_MAE_ITEM_DET` con empresa, cuenta, sistema (`CM` por defecto) e impuesto. Debe existir una única homologación.
+- Por distribución se consulta `GRL_MAE_ITEM_DET` con empresa, cuenta, sistema e impuesto. CMP usa `CM` por defecto y resuelve IVA/EXE. HNR usa `HO` y `RET` por defecto, incluso sin retención monetaria. El servicio selecciona el último período vigente y exige una homologación única.
 - Se valida `GRL_MAE_ITEM` activo para empresa, período e ítem.
 - La homologación aporta ítem, unidad, tipo de cuenta, contable, sistema, período y moneda.
-- `Quantity` alimenta cantidad; si no existe se usa 1.
+- `Quantity` alimenta cantidad. CMP usa 1 si falta; HNR conserva el valor de origen, incluidos cero y nulo. La [matriz HNR](procurement-mapping.md#mapping-hnr-issues-42-y-33) documenta fuentes, defaults y decisiones pendientes.
 
 ## 8. Datasources y persistencia
 
@@ -394,7 +397,7 @@ Kubernetes usa Kustomize. La base contiene `Deployment` y `Service ClusterIP` (8
 
 ## 13. Estado de validación de la solución
 
-La solución completó su ciclo de construcción, pruebas, preproducción y paso a producción. Durante las validaciones previas al go-live se confirmó, entre otros aspectos, que:
+La línea CMP completó su ciclo de construcción, pruebas, preproducción y paso a producción. Durante las validaciones previas al go-live se confirmó, entre otros aspectos, que:
 
 - La aplicación levanta correctamente en Kubernetes.
 - Azure App Configuration y Key Vault resuelven la configuración y los secretos requeridos.
@@ -408,15 +411,15 @@ La solución completó su ciclo de construcción, pruebas, preproducción y paso
 - El problema de certificados/truststore observado durante las pruebas fue resuelto.
 - Artikos responde correctamente a `NOMFACTRES`.
 
-El servicio fue posteriormente validado y desplegado en producción.
+Para HNR, las pruebas de fábrica reportaron inserción y visibilidad en ASI QA. Incluyen las correcciones de Procurement sobre folio interno y precisión de `PCT_RETN`, integradas en su `main`. La [evidencia HNR](evidence/procurement-hnr-local-e2e.md) separa ese reporte de las pruebas automatizadas y del envío remoto pendiente.
 
 ## 14. Consideraciones para producción y limitaciones conocidas
 
-- Mantener `artikos.source.mode=remote`, confirmación/resultado y ambas capas Procurement habilitadas sólo tras validar endpoints y contratos del ambiente.
+- Para CMP, habilitar modo remoto y los envíos después de validar los contratos y destinos del ambiente. Para HNR, el guard exige perfiles Spring exclusivamente `local` y/o `qa`, fuente `local-xml` y confirmación y resultado deshabilitados. Los flags generales de Procurement no sustituyen ese control.
 - Deshabilitar diagnóstico, administración, endpoints operativos no publicados, Swagger y API docs; proteger la exposición con el gateway corporativo.
 - Crear y otorgar permisos mínimos sobre `CONTROL_NOMINA`, `GRL_MAE_ITEM`, `GRL_MAE_ITEM_DET` y `BATCH_*`; confirmar el schema/prefijo efectivo.
 - Validar certificados y truststore de Artikos, Procurement, Azure App Configuration y Key Vault.
-- Mantener secretos sólo en Key Vault/Secret administrado; desactivar logging de payloads o conservarlo sanitizado.
+- Mantener secretos en la infraestructura administrada. La captura opcional de Procurement y de las tres operaciones SOAP solo funciona en `local` y `qa`. Correlacionar por job, nómina y UUID según disponibilidad. Restringir acceso a las [capturas](artikos-replay-local.md#captura-local-de-operaciones-soap-artikos), eliminar periódicamente y compartir evidencia sanitizada.
 - Dimensionar pools, timeouts, retry y `maxNominas`; el executor admite dos ejecuciones, pero cada perfil sólo una.
 - Monitorear `actuator/health`, estados `BATCH_*`, `CONTROL_NOMINA`, latencia SOAP/REST y acumulación de metadata.
 - Ejecutar pruebas integrales con una nómina en estados Artikos válidos antes de cualquier cambio relevante de ambiente o integración.
@@ -441,9 +444,12 @@ El código clasifica textos ORA/constraint como error técnico Procurement. Revi
 
 Inspeccionar la composición `PROCUREMENT_BASE_URL + PROCUREMENT_DOCUMENT_PATH`. No duplicar ni omitir el prefijo del gateway: el default de aplicación es `/api/v1/document`, mientras el App Configuration dev versionado usa una base con prefijo y `/document`. Validar la URL efectiva sin exponer credenciales.
 
-### Unsupported Tipo_ERP
+### Tipo documental no soportado
 
-El XML contiene un tipo fuera de `FEC/33`, `FCE/34`, `NDC/56`, `ECC/61`. Corregir el dato/contrato o ampliar el mapper con aprobación funcional. Actualmente se clasifica como `PROCUREMENT_MAPPING_ERROR`; dentro del procesamiento individual la excepción se captura, el documento queda `NOK`, continúa la nómina y el detalle se incluye en `NOMFACTRES`.
+Revisar primero `Tipo_Documento`, que determina la familia, y en CMP revisar
+también la homologación de `Tipo_ERP`. HNR toma 885/886 desde
+`Tipo_Documento`. Un tipo inválido se clasifica como
+`PROCUREMENT_MAPPING_ERROR`, queda `NOK` y se incluye en `NOMFACTRES`.
 
 ### Ambiguous GRL_MAE_ITEM_DET mapping
 
@@ -490,7 +496,7 @@ Documentación complementaria existente:
 | --- | --- |
 | Adapter | Componente que conecta sistemas con contratos distintos y transforma mensajes entre ellos. En este proyecto integra Artikos con Procurement/ASI. |
 | Artikos | Sistema externo que publica las nóminas contables y recibe su confirmación y resultado de procesamiento. |
-| Procurement | Servicio REST receptor de los documentos transformados; procesa el contrato CMP y gestiona su incorporación en ASI. |
+| Procurement | Servicio REST receptor de documentos CMP y HNR. Gestiona su incorporación en ASI. |
 | ASI | Sistema y esquema de datos corporativo consultado para homologaciones y utilizado por Procurement para la información documental. |
 | Spring Batch | Framework que organiza y registra la ejecución controlada de procesos por lotes. |
 | Job | Definición completa de un proceso Spring Batch. En esta aplicación corresponde a `nominaDocumentosContablesJob`. |

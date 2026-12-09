@@ -7,7 +7,7 @@
   </defs>
   <rect width="1400" height="760" fill="#f7f9fc"/>
   <text x="70" y="65" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#172b4d">Arquitectura general — Integración Artikos / Procurement / ASI</text>
-  <text x="70" y="98" font-family="Arial, sans-serif" font-size="17" fill="#5e6c84">Vista lógica as-built del flujo productivo y límites de responsabilidad</text>
+  <text x="70" y="98" font-family="Arial, sans-serif" font-size="17" fill="#5e6c84">Flujo compartido as-built · CMP productivo · HNR en pruebas controladas</text>
   <rect x="70" y="190" rx="14" ry="14" width="240" height="140" fill="#ffffff" stroke="#8aa4c0" stroke-width="2" filter="url(#shadow)"/>
   <text x="190" y="238" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#172b4d">Artikos</text>
   <text x="190" y="272" text-anchor="middle" font-family="Arial" font-size="16" fill="#425466">Nóminas contables</text>
@@ -21,7 +21,7 @@
   <text x="520" y="348" font-family="Arial" font-size="16" fill="#425466">• Mapping / homologación / idempotencia</text>
   <rect x="1040" y="190" rx="14" ry="14" width="260" height="140" fill="#ffffff" stroke="#8aa4c0" stroke-width="2" filter="url(#shadow)"/>
   <text x="1170" y="238" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#172b4d">Procurement</text>
-  <text x="1170" y="272" text-anchor="middle" font-family="Arial" font-size="16" fill="#425466">Contrato CMP</text>
+  <text x="1170" y="272" text-anchor="middle" font-family="Arial" font-size="16" fill="#425466">Contratos CMP / HNR</text>
   <text x="1170" y="298" text-anchor="middle" font-family="Arial" font-size="16" fill="#425466">Persistencia documental</text>
   <rect x="1010" y="510" rx="14" ry="14" width="320" height="135" fill="#ffffff" stroke="#8aa4c0" stroke-width="2" filter="url(#shadow)"/>
   <text x="1170" y="555" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#172b4d">ASI / Oracle</text>

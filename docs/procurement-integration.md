@@ -4,8 +4,8 @@
 
 La aplicacion ya cuenta con:
 
-- mapper Artikos -> Procurement CMP;
-- DTOs JSON para `CMP`;
+- routing por `Tipo_Documento` y mappers Artikos → Procurement CMP y HNR;
+- DTO JSON de ambas familias y procesamiento compartido;
 - cliente HTTP configurable para `POST /api/v1/document`;
 - integracion opcional al processor real del batch;
 - lookup ASI operativo contra `GRL_MAE_ITEM` y `GRL_MAE_ITEM_DET`;
@@ -16,14 +16,14 @@ La integracion con el flujo batch queda controlada por feature flag. Por defecto
 
 ## Estado actual
 
-- Mapper Procurement `CMP` operativo.
+- CMP en producción. HNR implementado para pruebas controladas, con persistencia y visibilidad en ASI QA reportadas por el responsable. Su liberación y la aceptación remota del flujo Artikos siguen pendientes.
 - Lookup ASI operativo para item, unidad, tipo cuenta, contable, sistema, periodo y moneda.
 - Cliente HTTP Procurement operativo.
 - Integracion batch operativa bajo `procurement.integration.enabled`.
-- `statusCode=0` tratado como OK.
-- `statusCode=-20` con mensaje de duplicado tratado como OK idempotente.
+- HTTP 2xx con `statusCode=0` tratado como OK.
+- `statusCode=-20` con respuesta funcional interpretable tratado como OK idempotente, aun si falta el texto de duplicado.
 - Flujo local XML validado.
-- Pendiente validacion con nomina real Artikos QA en estado correcto para `NOMFACTERP`, `NOMFACTCONFIR` y `NOMFACTRES`.
+- NOMFACTERP, NOMFACTCONFIR y NOMFACTRES cuentan con captura diagnóstica compartida. La certificación remota HNR sigue pendiente.
 
 El cierre funcional y las evidencias sanitizadas estan documentadas en:
 
@@ -112,6 +112,28 @@ Estructura:
 }
 ```
 
+Para HNR, `ArtikosDocumentFamilyResolver` clasifica el tipo Artikos 885/886
+y el guard valida el entorno antes del lookup. La raíz tiene
+`COD_TIP_DOCUMT=HNR` y `CMP: null`. La rama `HNR` contiene
+`HNR_DOCUMT` (cabecera con `COD_TIP_DOCUMT=BHE` y `NUM_DOCHON`),
+`HNR_DOCUMT_DET` (una línea por distribución) y
+`HNR_DOCUMT_DET_RUT` (un objeto con `HNR_NUM_RUT`, `NUM_RUT` numéricos y
+`A_IND_VIGE=V`). El lookup compartido consulta `GRL_MAE_ITEM_DET` y
+valida maestro vigente en `GRL_MAE_ITEM`; HNR usa `HO` y `RET` por defecto.
+Consultar la [matriz y ejemplos por campo](procurement-mapping.md#mapping-hnr-issues-42-y-33)
+y la [verificación ASI de solo lectura](sql-queries.md#persistencia-hnr-en-asi-qa).
+
+### Correcciones en Procurement para HNR
+
+El commit [`0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809`](https://github.com/dipizarro/procurement-main/commit/0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809)
+incorpora las dos correcciones en `main` de Procurement. La referencia
+identifica código integrado y no acredita un despliegue productivo.
+
+| Issue en Procurement | Corrección |
+|---|---|
+| [#1 — Folio interno HNR](https://github.com/dipizarro/procurement-main/issues/1) | Usa `COALESCE(MAX(NUM_FOL_DOCUMT), 0)` por empresa y período y suma 1 antes de persistir. Los nulos dejan de impedir la asignación. El Adapter envía `NUM_DOCHON`, y Procurement genera `NUM_FOL_DOCUMT`. El esquema de lectura y suma admite una carrera si hay altas simultáneas en la misma empresa y período. |
+| [#2 — Precisión de `PCT_RETN`](https://github.com/dipizarro/procurement-main/issues/2) | La entidad y su validación usan `BigDecimal` en lugar de `BigInteger`. Conserva la fracción del número JSON. El porcentaje del Adapter sigue siendo una configuración temporal de pruebas. |
+
 ## Response esperado
 
 Contrato base esperado:
@@ -136,12 +158,12 @@ Reglas:
 
 Cuando `procurement.integration.enabled=true`:
 
-1. `ArtikosNominaItemProcessor` confirma la nomina con `NOMFACTCONFIR`.
+1. `ArtikosNominaItemProcessor` aplica la política de reproceso y confirma con `NOMFACTCONFIR` si corresponde según origen y configuración.
 2. `NominaProcessingService` delega el procesamiento documental a `ProcurementDocumentProcessingService`.
-3. Por cada `DocumentoContable`, `ProcurementIntegrationService` mapea Artikos -> CMP y llama `ProcurementClient.postDocument`.
+3. Por cada `DocumentoContable`, `ProcurementIntegrationService` delega al mapper CMP o HNR y llama `ProcurementClient.postDocument`.
 4. `ProcurementResultMapper` convierte la respuesta Procurement en `ResultadoDocumento`.
 5. `NominaResultXmlService` genera `NOMFACTRES` con el estado final por documento.
-6. `ArtikosNominaResultItemWriter` envia `NOMFACTRES` y actualiza `CONTROL_NOMINA`.
+6. `ArtikosNominaResultItemWriter` envía `NOMFACTRES` cuando corresponde y actualiza `CONTROL_NOMINA`. En replay local conserva el resultado y actualiza el control sin envío remoto.
 
 La unidad principal del batch sigue siendo la nomina. Procurement se invoca documento a documento dentro del procesamiento de esa nomina.
 
@@ -175,7 +197,7 @@ Reglas actuales:
 - Ultimo estado `PROCESSING`: se permite reproceso controlado por ahora y se registra log.
 - Sin registro previo: se procesa normalmente.
 
-Limitacion actual: `CONTROL_NOMINA` no tiene columna de empresa, `profile` o `COD_EMPRES`, por lo que la busqueda de reproceso se hace solo por `NUMERO_NOMINA`.
+El control incluye `COD_EMPRES` en el modelo actual. La búsqueda de reproceso sigue usando solo `NUMERO_NOMINA`, por lo que una eventual coincidencia de número entre empresas debe revisarse operacionalmente.
 
 Si Procurement responde que el registro ya existe, el adapter lo trata como OK idempotente. Mensajes conocidos:
 
@@ -193,7 +215,7 @@ El mensaje de documento informado para ese caso es:
 Documento ya existia en Procurement/ASI
 ```
 
-Errores funcionales distintos a duplicado siguen contando como `NOK`. Errores tecnicos siguen fallando la nomina/job.
+Los rechazos funcionales distintos a duplicado y los errores individuales controlados quedan `NOK`. Se continúa con el siguiente documento.
 
 ### Respuesta idempotente confirmada
 
@@ -214,21 +236,21 @@ A futuro, lo ideal es que Procurement documente formalmente `-20` como un codigo
 
 ## Politica tecnica
 
-Si ocurre un error tecnico Procurement, se detiene la nomina:
+Se considera error individual de integración:
 
 - timeout;
 - error de conexion;
 - HTTP `5xx`;
 - request no serializable;
 - response no parseable;
-- error de mapeo Artikos -> CMP.
+- error de mapeo CMP o HNR.
 
 Estos casos se traducen a `ArtikosIntegrationException` con:
 
 - `PROCUREMENT_TECHNICAL_ERROR` para fallas HTTP/red/serializacion/parseo;
 - `PROCUREMENT_MAPPING_ERROR` para fallas de mapeo o configuracion requerida.
 
-El processor marca `CONTROL_NOMINA` como `ERROR`, el job termina `FAILED` y no se debe enviar `NOMFACTRES` para esa nomina.
+`ProcurementDocumentProcessingService` captura las excepciones individuales de integración, agrega un `NOK` y continúa. Al finalizar se genera un NOMFACTRES con todos los documentos. Los fallos a nivel de nómina, infraestructura o comunicación Artikos siguen la [política general](error-handling.md).
 
 ## Errores tecnicos
 
@@ -240,7 +262,7 @@ Se consideran errores tecnicos y lanzan `ProcurementClientException`:
 - error de serializacion;
 - respuesta no parseable.
 
-HTTP `4xx` con body parseable se trata como NOK funcional inicial, no como excepcion tecnica.
+HTTP `4xx` con cuerpo parseable pasa por el clasificador. Un error técnico reconocido en el cuerpo se trata como técnico antes del detector de duplicados. El resultado funcional interpretable puede ser rechazo o duplicado.
 
 ## Logging
 

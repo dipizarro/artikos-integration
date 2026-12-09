@@ -91,7 +91,11 @@ ORDER BY CREATED_AT DESC;
 - Procurement `statusCode=0`: documento OK.
 - Procurement `statusCode=-20`: documento OK idempotente.
 - Procurement funcional distinto a duplicado: documento NOK.
-- Error tecnico Procurement: job FAILED y `CONTROL_NOMINA` ERROR.
+- Error técnico Procurement individual controlado: documento NOK; el job
+  continúa y consolida todos los documentos. Si el resto del flujo termina,
+  queda `CONTROL_NOMINA=NOK`.
+
+Para HNR usar la [configuración, restricciones y evidencias del replay compartido](artikos-replay-local.md).
 
 ## Evidencias sanitizadas
 

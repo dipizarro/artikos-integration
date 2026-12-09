@@ -77,13 +77,21 @@ La respuesta funcional de Procurement se interpreta asi:
 - `statusCode=-20`: documento `OK` idempotente.
 - `statusCode!=0` distinto a duplicado: documento `NOK`, sin fallar el job.
 
-Los errores tecnicos de Procurement o errores de mapeo Artikos -> CMP fallan la nomina, marcan `CONTROL_NOMINA` como `ERROR` y evitan el envio de `NOMFACTRES`.
+La familia se enruta desde `Tipo_Documento` al mapper CMP o HNR. Los
+rechazos y errores individuales Procurement controlados quedan `NOK` y
+el processor continúa. El resultado de la nómina incluye todos los
+documentos. Los fallos fatales de nómina, infraestructura o Artikos
+siguen la [política de errores](error-handling.md).
 
 ## Dry run
 
 Con `dryRun=true`, el servicio consulta Artikos y procesa siempre con la ruta simulada/local, aunque `procurement.integration.enabled=true`. No confirma recepcion, no envia resultado y no llama Procurement. Este modo sirve para validar parsing, reglas internas y resumen batch sin alterar estado en Artikos ni en sistemas externos.
 
 ## Modo local XML
+
+HNR requiere perfiles Spring `local` y/o `qa`, origen `local-xml` y
+`artikos.confirm.enabled=false` y `artikos.result.enabled=false`. Ver el
+[procedimiento compartido](artikos-replay-local.md).
 
 `artikos.source.mode=local-xml` permite validar el pipeline tecnico usando un XML local como fuente cuando QA Artikos no tiene nominas disponibles. Este modo no consulta `NOMFACTERP`, no confirma `NOMFACTCONFIR` y no envia `NOMFACTRES` real. Si Procurement esta habilitado, si puede llamar Procurement.
 

@@ -51,45 +51,10 @@ Referencias de JSON sintético verificadas en pruebas:
 
 ## Consultas de verificación (solo lectura)
 
-Ejecutar en QA. Confirmar primero con el diccionario los nombres físicos y
-componentes de la clave en el esquema que usa Procurement. Los nombres del
-contrato JSON no prueban que esas sean las columnas físicas.
-
-```sql
-SELECT table_name, column_name, data_type, nullable
-FROM all_tab_columns
-WHERE owner = UPPER(:owner_qa)
-  AND table_name IN ('HNR_DOCUMT', 'HNR_DOCUMT_DET', 'HNR_DOCUMT_DET_RUT')
-ORDER BY table_name, column_id;
-
-SELECT c.table_name, c.constraint_type, k.position, k.column_name
-FROM all_constraints c
-JOIN all_cons_columns k
-  ON k.owner = c.owner AND k.constraint_name = c.constraint_name
-WHERE c.owner = UPPER(:owner_qa)
-  AND c.table_name IN ('HNR_DOCUMT', 'HNR_DOCUMT_DET', 'HNR_DOCUMT_DET_RUT')
-  AND c.constraint_type IN ('P', 'U', 'R')
-ORDER BY c.table_name, c.constraint_name, k.position;
-
--- Conectado al esquema ASI QA, si el diccionario confirma estos nombres.
-SELECT cod_empres, num_periodo, num_rut, num_dochon, cod_cuenta,
-       mto_totl_hnr, mto_retn_hnr, mto_neto_hnr
-FROM hnr_documt
-WHERE cod_empres = :empresa AND num_periodo = :periodo
-  AND num_rut = :rut AND num_dochon = :folio;
-
--- Si la FK confirmada usa HNR_*; sustituir por los nombres físicos y la FK completa de QA.
-SELECT num_lin_dochon, cod_cuenta, cod_ccosto, mto_tot_item, mto_retn_item
-FROM hnr_documt_det
-WHERE hnr_cod_empres = :empresa AND hnr_num_periodo = :periodo
-  AND hnr_num_rut = :rut AND hnr_num_dochon = :folio
-ORDER BY num_lin_dochon;
-```
-
-Comparar antes del POST, después de la aceptación y después de la repetición.
-Si la clave física incluye otro componente, filtrar también por él. Verificar
-una cabecera y una línea por distribución del XML. Si se usó preview,
-contrastar también sus líneas e importes con los registros almacenados.
+Usar las [consultas HNR de solo lectura](../sql-queries.md#persistencia-hnr-en-asi-qa)
+para confirmar columnas y claves, contrastar cabecera, detalles y análisis
+RUT, y verificar el mismo conjunto de filas ante un duplicado. El log de
+un POST o la respuesta de preview por sí solos no acreditan persistencia.
 
 ## Evidencia y aceptación pendiente
 
@@ -109,12 +74,35 @@ contrastar también sus líneas e importes con los registros almacenados.
 | HTTP mock de aceptación, rechazo, duplicado y 500 | OK, NOK, OK idempotente y error técnico bajo la política existente. |
 | Contrato HTTP y NOMFACTRES | Líneas completas, valores originales con ceros y nulos, folios y conteos OK/NOK. |
 
-La regresión completa del #34 con el análisis RUT HNR se
-ejecutó con `mvn -B clean verify` y Java 17 en una copia aislada de los
-archivos versionados. Las 274 pruebas aprobaron, incluidas las comparaciones
-de JSON CMP y HNR, además de los casos con porcentaje temporal configurado.
-El build generó el JAR.
-Esta ejecución usó ASI y HTTP simulados para HNR.
+| Nivel de evidencia | Alcance verificado |
+| --- | --- |
+| Pruebas unitarias y de contrato | Mapper, fechas, glosas, análisis RUT, serialización, snapshots y preservación de ceros, nulos e importes con fixtures. |
+| Integración simulada | HTTP simulado y mocks de ASI/Artikos. Routing y guard, continuidad, duplicados, CONTROL_NOMINA, NOMFACTRES consolidado y capturas locales. Incluye regresión CMP. |
+| Prueba de fábrica reportada por el responsable | Documentos HNR insertados en QA. Evidencia por reporte del responsable; esta revisión no repitió el POST. |
+| Validación visual en ASI reportada por el responsable | Documentos visibles en ASI QA. No se incorporaron filas, capturas reales ni pantallas a la documentación. |
+| Validación remota pendiente | Ciclo Artikos autorizado y aceptación de NOMFACTRES HNR, con decisiones de tipo y monto. |
+
+En la revisión preliminar de #35 se ejecutó `mvn -B clean verify` con Java
+17 sobre una copia aislada del commit Adapter
+`e3ef2ebd917c22a7802effc9dcb68267fc057514`. Resultado: **315 pruebas,
+0 fallos, 0 errores y 0 omitidas**, `BUILD SUCCESS` y JAR generado.
+El build usó la configuración versionada y servicios simulados.
+
+Se contrastó el [commit de Procurement en main](https://github.com/dipizarro/procurement-main/commit/0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809):
+[#1](https://github.com/dipizarro/procurement-main/issues/1) corrige la
+generación de folio ante nulos y [#2](https://github.com/dipizarro/procurement-main/issues/2)
+conserva el decimal de `PCT_RETN`. El éxito de las pruebas de fábrica
+reportadas es evidencia QA. La certificación de todos los casos del contrato
+y la liberación productiva quedan pendientes.
+
+### Alcance de aceptación de #35
+
+Esta revisión completa la documentación preliminar de CMP/HNR, tipos
+confirmados, reutilización de ITEM_DET, reglas de importes y retención
+implementadas, restricciones y evidencia sanitizada. El cierre financiero
+de #32, la certificación remota de #34 y el cierre formal de #35 y de la
+épica #27 siguen pendientes. Ver la
+[matriz de decisiones de liberación](../procurement-mapping.md#definiciones-pendientes-para-liberar-hnr).
 
 - [ ] Inspeccionar el payload de 885 y 886 con datos QA autorizados y cuentas homologadas.
 - [x] Verificar la persistencia HNR en la prueba de fábrica reportada.
@@ -170,8 +158,8 @@ el texto con `&`, `<`, `>` y comillas al parsear el XML. El transporte
 SOAP simulado cubre el enmascarado de tokens, correlación de respuestas en
 reintentos y timeout sin respuesta.
 
-La regresión con `mvn -B clean verify` aprobó 303 pruebas, incluidas CMP,
-las restricciones del guard HNR y el comportamiento de `CONTROL_NOMINA`.
+La regresión indicada en esta evidencia incluye CMP, las restricciones
+del guard HNR y el comportamiento de `CONTROL_NOMINA`.
 
 **Pendientes de confirmación con Artikos.** Confirmar si HNR debe reportar
 885/886 o BHE en `DocTipoDoc`, y si `Monto` debe representar el monto bruto
@@ -262,6 +250,5 @@ individuales, los contadores de control y un solo NOMFACTRES con ambos
 documentos. El XML conserva los identificadores e importes de origen y
 queda disponible localmente sin confirmación ni envío remoto.
 
-`mvn -B clean verify` con Java 17 completó las 281 pruebas sin fallos,
-errores ni omisiones y generó el JAR. La regresión incluyó CMP y las
-comparaciones de snapshots CMP y HNR.
+La regresión indicada en esta evidencia incluye las comparaciones de
+snapshots CMP y HNR.

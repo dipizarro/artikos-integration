@@ -1,5 +1,15 @@
 # Checklist final de handover — Artikos Integration
 
+## Anexo de continuidad HNR — preliminar
+
+El handover productivo corresponde a CMP. Para HNR se transfiere el
+[procedimiento de replay](artikos-replay-local.md), la
+[evidencia parcial QA](evidence/procurement-hnr-local-e2e.md) y la
+[matriz de pendientes](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr).
+La aprobación funcional, la certificación remota y la liberación HNR
+permanecen pendientes. Mantener el guard y retirar la configuración
+temporal de retención antes de habilitar producción.
+
 ## 1. Propósito
 
 Este documento registra la revisión final de continuidad operativa de `artikos-integration` y sirve como criterio de cierre del milestone `Operational Handover v1.0`.

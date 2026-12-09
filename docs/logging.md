@@ -56,6 +56,16 @@ WARN ... jobExecutionId=12 profile=VIDA numeroNomina=15960 operation=NOMFACTCONF
 
 ## Sensitive Data
 
+Las capturas opcionales en `local` o `qa` complementan el log. Relacionar
+`jobExecutionId`/nómina del log y `CONTROL_NOMINA` con el UUID de cada
+intercambio. El JSON Procurement registra el documento por `idDocumento`
+cuando está disponible. El SOAP Artikos registra operación y
+`attemptHistory` con estado y HTTP por intento. Un HTTP 200 requiere
+revisar el resultado funcional del cuerpo; un 500 previo permanece en el
+historial aunque el último intento termine sin respuesta. NOMFACTERP
+queda en `general/` y puede correlacionarse por job si está disponible.
+Ver [estructura de capturas](artikos-replay-local.md#captura-local-de-operaciones-soap-artikos).
+
 - Never print complete Artikos tokens.
 - Never print `Authorization` headers.
 - Token logs must use `tokenPresent` and `tokenMasked`.
