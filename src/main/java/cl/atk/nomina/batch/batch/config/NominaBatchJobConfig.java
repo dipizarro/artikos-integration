@@ -25,7 +25,7 @@ import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.service.NominaProcessingService;
 import cl.atk.nomina.batch.service.NominaReprocessingPolicyService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapResponseParser;
 import cl.atk.nomina.batch.shared.logging.LoggingContext;
@@ -140,7 +140,7 @@ public class NominaBatchJobConfig {
             BatchResultStore batchResultStore,
             ArtikosSourceProperties sourceProperties,
             ArtikosOutboundProperties outboundProperties,
-            ArtikosNomfactresCaptureService captureService,
+            ArtikosPayloadCaptureService captureService,
             @Value("#{jobParameters['profile']}") String profile,
             @Value("#{jobParameters['dryRun']}") String dryRun,
             @Value("#{stepExecution.jobExecutionId}") Long jobExecutionId) {

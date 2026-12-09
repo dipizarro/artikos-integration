@@ -12,8 +12,8 @@ import cl.atk.nomina.batch.service.ControlNominaCompanyResolver;
 import cl.atk.nomina.batch.service.ControlNominaService;
 import cl.atk.nomina.batch.service.NominaErrorPolicyService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService.Outcome;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService.Outcome;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import cl.atk.nomina.batch.shared.logging.LoggingContext;
@@ -36,7 +36,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
     private final BatchResultStore batchResultStore;
     private final ArtikosSourceProperties sourceProperties;
     private final ArtikosOutboundProperties outboundProperties;
-    private final ArtikosNomfactresCaptureService captureService;
+    private final ArtikosPayloadCaptureService captureService;
     private final ArtikosProfileType profile;
     private final boolean dryRun;
     private final Long jobExecutionId;
@@ -50,7 +50,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
             BatchResultStore batchResultStore,
             ArtikosSourceProperties sourceProperties,
             ArtikosOutboundProperties outboundProperties,
-            ArtikosNomfactresCaptureService captureService,
+            ArtikosPayloadCaptureService captureService,
             String profile,
             String dryRun,
             Long jobExecutionId) {

@@ -37,10 +37,12 @@ import cl.atk.nomina.batch.service.NominaResultXmlService;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.service.SimulatedDocumentProcessingService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.batch.item.Chunk;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.StreamUtils;
@@ -362,8 +364,9 @@ class ArtikosBatchFlowTest {
         verify(soapClient, never()).sendNominaResultRawXml(any(), any());
     }
 
-    @Test
-    void processorSkipsConfirmationWhenLocalXmlModeIsActive() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void processorSkipsConfirmationInLocalXmlModeOrWhenDisabled(boolean localXml) {
         ControlNominaService controlNominaService = mock(ControlNominaService.class);
         ArtikosSoapClient soapClient = mock(ArtikosSoapClient.class);
         ArtikosGenericSoapResponseParser genericParser = mock(ArtikosGenericSoapResponseParser.class);
@@ -376,8 +379,8 @@ class ArtikosBatchFlowTest {
                 simulatedNominaProcessingService(),
                 new NominaErrorPolicyService(),
                 reprocessingPolicy(false),
-                localXmlSourceProperties(),
-                outboundProperties(true, true),
+                localXml ? localXmlSourceProperties() : remoteSourceProperties(),
+                outboundProperties(localXml, true),
                 7L,
                 "false");
 
@@ -562,7 +565,7 @@ class ArtikosBatchFlowTest {
                 store,
                 sourceProperties,
                 outboundProperties(true, true),
-                mock(ArtikosNomfactresCaptureService.class),
+                mock(ArtikosPayloadCaptureService.class),
                 "VIDA",
                 dryRun,
                 7L);

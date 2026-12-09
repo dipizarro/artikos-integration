@@ -9,8 +9,8 @@ import cl.atk.nomina.batch.domain.artikos.ArtikosOperationConfig;
 import cl.atk.nomina.batch.domain.artikos.ArtikosOperationType;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.service.NominaResultXmlService;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService.Capture;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService.Outcome;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService.Capture;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService.Outcome;
 import cl.atk.nomina.batch.shared.logging.LoggingContext;
 import java.io.IOException;
 import java.net.URI;
@@ -46,7 +46,7 @@ public class ArtikosSoapClient {
     private final ArtikosResultadoSoapRequestBuilder resultadoRequestBuilder;
     private final NominaResultXmlService nominaResultXmlService;
     private final ArtikosRetryProperties retryProperties;
-    private final ArtikosNomfactresCaptureService captureService;
+    private final ArtikosPayloadCaptureService captureService;
     private final RestClient restClient;
 
     @Autowired
@@ -58,7 +58,7 @@ public class ArtikosSoapClient {
             NominaResultXmlService nominaResultXmlService,
             ArtikosHttpProperties httpProperties,
             ArtikosRetryProperties retryProperties,
-            ArtikosNomfactresCaptureService captureService,
+            ArtikosPayloadCaptureService captureService,
             RestClient.Builder restClientBuilder) {
         this.artikosProperties = artikosProperties;
         this.requestBuilder = requestBuilder;
@@ -79,7 +79,7 @@ public class ArtikosSoapClient {
             ArtikosResultadoSoapRequestBuilder resultadoRequestBuilder,
             NominaResultXmlService nominaResultXmlService,
             ArtikosRetryProperties retryProperties,
-            ArtikosNomfactresCaptureService captureService,
+            ArtikosPayloadCaptureService captureService,
             RestClient restClient) {
         this.artikosProperties = artikosProperties;
         this.requestBuilder = requestBuilder;
@@ -115,7 +115,9 @@ public class ArtikosSoapClient {
                             DEFAULT_EXTRACTOR_SOAP_ACTION),
                     "nomina",
                     profileType,
-                    null);
+                    null,
+                    captureService.prepare(ArtikosOperation.NOMFACTERP, profileType, null),
+                    operationConfig.getToken());
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (ArtikosSoapClientException exception) {
@@ -168,7 +170,9 @@ public class ArtikosSoapClient {
                             DEFAULT_CONNECTOR_SOAP_ACTION),
                     "confirmation",
                     profileType,
-                    numeroNomina);
+                    numeroNomina,
+                    captureService.prepare(ArtikosOperation.NOMFACTCONFIR, profileType, numeroNomina),
+                    operationConfig.getToken());
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (ArtikosSoapClientException exception) {
@@ -217,7 +221,6 @@ public class ArtikosSoapClient {
             LOGGER.debug("Artikos NOMFACTRES request profile={} numeroNomina={} xml={}",
                     profileType, resultadoNomina.numeroNomina(), resultadoRequestBuilder.maskToken(requestXml));
 
-            captureService.captureRequest(capture, requestXml, operationConfig.getToken());
             return postSoap(
                     endpoint,
                     requestXml,
@@ -235,7 +238,6 @@ public class ArtikosSoapClient {
         } catch (ArtikosSoapClientException exception) {
             throw exception;
         } catch (RestClientException exception) {
-            captureService.transportFailed(capture);
             LOGGER.warn(TECHNICAL_ERROR_LOG_PREFIX + EXCEPTION_LOG_FIELDS,
                     ArtikosOperation.NOMFACTRES,
                     profileType,
@@ -257,52 +259,48 @@ public class ArtikosSoapClient {
             String soapAction,
             String operation,
             ArtikosProfileType profileType,
-            Long numeroNomina) {
-        return postSoap(endpoint, requestXml, soapAction, operation, profileType, numeroNomina, null, null);
-    }
-
-    private String postSoap(
-            String endpoint,
-            String requestXml,
-            String soapAction,
-            String operation,
-            ArtikosProfileType profileType,
             Long numeroNomina,
             Capture capture,
             String token) {
         long startedAt = System.nanoTime();
+        captureService.captureRequest(capture, requestXml, token);
         return executeWithRetry(operation, profileType, numeroNomina, () -> {
             captureService.startAttempt(capture);
-            return restClient.post()
-                    .uri(URI.create(endpoint))
-                    .contentType(MediaType.parseMediaType("text/xml; charset=utf-8"))
-                    .headers(headers -> applySoapAction(headers, soapAction))
-                    .body(requestXml)
-                    .exchange((request, response) -> {
-                        HttpStatusCode statusCode = response.getStatusCode();
-                        String responseBody;
-                        try {
-                            responseBody = readBody(response.getBody());
-                        } catch (IOException exception) {
-                            captureService.responseReadFailed(capture, statusCode.value());
-                            throw exception;
-                        }
-                        captureService.captureResponse(
-                                capture, statusCode.value(), statusCode.isError(), responseBody, token);
-                        LOGGER.info("Artikos QA {} SOAP response profile={} numeroNomina={} httpStatus={} elapsedMs={}",
-                                operation, profileType, numeroNomina, statusCode, elapsedMs(startedAt));
-                        if (statusCode.isError()) {
-                            String safeBody = compact(responseBody);
-                            LOGGER.warn("Artikos QA {} SOAP HTTP error profile={} numeroNomina={} httpStatus={} "
-                                            + "elapsedMs={} body={}",
-                                    operation, profileType, numeroNomina, statusCode, elapsedMs(startedAt), safeBody);
-                            throw new ArtikosSoapClientException(
-                                    "Artikos QA respondio HTTP " + statusCode.value() + ": " + safeBody,
-                                    null,
-                                    statusCode.is5xxServerError());
-                        }
-                        return responseBody;
-                    });
+            try {
+                return restClient.post()
+                        .uri(URI.create(endpoint))
+                        .contentType(MediaType.parseMediaType("text/xml; charset=utf-8"))
+                        .headers(headers -> applySoapAction(headers, soapAction))
+                        .body(requestXml)
+                        .exchange((request, response) -> {
+                            HttpStatusCode statusCode = response.getStatusCode();
+                            String responseBody;
+                            try {
+                                responseBody = readBody(response.getBody());
+                            } catch (IOException exception) {
+                                captureService.responseReadFailed(capture, statusCode.value());
+                                throw exception;
+                            }
+                            captureService.captureResponse(
+                                    capture, statusCode.value(), statusCode.isError(), responseBody, token);
+                            LOGGER.info("Artikos QA {} SOAP response profile={} numeroNomina={} httpStatus={} elapsedMs={}",
+                                    operation, profileType, numeroNomina, statusCode, elapsedMs(startedAt));
+                            if (statusCode.isError()) {
+                                String safeBody = compact(responseBody);
+                                LOGGER.warn("Artikos QA {} SOAP HTTP error profile={} numeroNomina={} httpStatus={} "
+                                                + "elapsedMs={} body={}",
+                                        operation, profileType, numeroNomina, statusCode, elapsedMs(startedAt), safeBody);
+                                throw new ArtikosSoapClientException(
+                                        "Artikos QA respondio HTTP " + statusCode.value() + ": " + safeBody,
+                                        null,
+                                        statusCode.is5xxServerError());
+                            }
+                            return responseBody;
+                        });
+            } catch (RestClientException exception) {
+                captureService.transportFailed(capture);
+                throw exception;
+            }
         });
     }
 

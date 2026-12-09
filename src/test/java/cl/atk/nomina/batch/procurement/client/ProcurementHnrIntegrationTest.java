@@ -40,7 +40,7 @@ import cl.atk.nomina.batch.service.NominaProcessingService;
 import cl.atk.nomina.batch.service.NominaReprocessingPolicyService;
 import cl.atk.nomina.batch.service.NominaResultXmlService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
-import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
+import cl.atk.nomina.batch.service.artikos.ArtikosPayloadCaptureService;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -239,7 +239,7 @@ class ProcurementHnrIntegrationTest {
         var diagnostics = new ArtikosDiagnosticsProperties();
         diagnostics.setCaptureEnabled(true);
         diagnostics.setCaptureDirectory(captureDirectory.toString());
-        var capture = new ArtikosNomfactresCaptureService(diagnostics, setup.environment, json);
+        var capture = new ArtikosPayloadCaptureService(diagnostics, setup.environment, json);
         var writer = new ArtikosNominaResultItemWriter(soap, responseParser, control, company, errors,
                 resultStore, setup.source, setup.outbound, capture, profile.name(), "false", jobId);
 

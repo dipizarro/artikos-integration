@@ -130,6 +130,15 @@ Para limitar la primera ejecucion:
 
 ## Validaciones durante la ejecucion
 
+Para conservar evidencia de una ejecución CMP remota autorizada en QA, se
+puede activar `artikos.diagnostics.capture-enabled=true` con el directorio
+predeterminado `./diagnostics/artikos`. El cliente guarda copias SOAP
+sanitizadas de NOMFACTERP, NOMFACTCONFIR y NOMFACTRES. Correlacionar por
+operación, job y UUID. La consulta NOMFACTERP queda en `general/` porque
+el cliente aún desconoce el número de nómina. Para confirmar aceptación,
+revisar el resultado funcional además del estado HTTP. Consultar
+[ubicación, estados y manejo de los archivos](artikos-replay-local.md#captura-local-de-operaciones-soap-artikos).
+
 Buscar logs por `jobExecutionId`, `profile` y `numeroNomina`.
 
 Debe observarse:

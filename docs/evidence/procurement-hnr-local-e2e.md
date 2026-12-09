@@ -177,7 +177,11 @@ las restricciones del guard HNR y el comportamiento de `CONTROL_NOMINA`.
 885/886 o BHE en `DocTipoDoc`, y si `Monto` debe representar el monto bruto
 o el líquido. La evidencia verifica el comportamiento actual del Adapter.
 Para repetir la captura sin enviar, usar el
-[procedimiento local NOMFACTRES](../artikos-replay-local.md#captura-local-de-nomfactres).
+[procedimiento de captura Artikos](../artikos-replay-local.md#captura-local-de-operaciones-soap-artikos).
+La captura comparte infraestructura con NOMFACTERP y NOMFACTCONFIR. En
+replay HNR solo existe el XML consolidado de NOMFACTRES y su metadata.
+NOMFACTERP y NOMFACTCONFIR se probaron con HTTP simulado. El guard mantiene
+HNR en los entornos de prueba con XML local y Artikos outbound deshabilitado.
 
 ## Continuidad e idempotencia de la nómina
 
