@@ -1,6 +1,8 @@
 package cl.atk.nomina.batch.procurement.client;
 
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.dto.ProcurementApiResponse;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
@@ -32,32 +34,39 @@ public class ProcurementClient {
     private final ProcurementClientProperties properties;
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
+    private final ProcurementPayloadCaptureService captureService;
 
     @Autowired
     public ProcurementClient(
             ProcurementClientProperties properties,
             ObjectMapper objectMapper,
-            RestClient.Builder restClientBuilder) {
-        this.properties = properties;
-        this.objectMapper = objectMapper;
-        this.restClient = restClientBuilder
-                .requestFactory(requestFactory(properties))
-                .build();
+            RestClient.Builder restClientBuilder,
+            ProcurementPayloadCaptureService captureService) {
+        this(properties, objectMapper, restClientBuilder.requestFactory(requestFactory(properties)).build(),
+                captureService);
     }
 
     ProcurementClient(
             ProcurementClientProperties properties,
             ObjectMapper objectMapper,
-            RestClient restClient) {
+            RestClient restClient,
+            ProcurementPayloadCaptureService captureService) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.restClient = restClient;
+        this.captureService = captureService;
     }
 
     public ProcurementDocumentPostResult postDocument(ProcurementDocumentRequest request) {
+        return postDocument(request, null);
+    }
+
+    public ProcurementDocumentPostResult postDocument(
+            ProcurementDocumentRequest request, ProcurementCaptureContext context) {
         validateConfiguration();
         String endpoint = documentEndpoint();
         String requestBody = serializeRequest(request);
+        var capture = captureService.captureRequest(request.codTipDocumt(), context, requestBody);
         long startedAt = System.nanoTime();
 
         LOGGER.info("Calling Procurement document endpoint endpoint={} documentPath={}",
@@ -72,7 +81,14 @@ public class ProcurementClient {
                     .body(requestBody)
                     .exchange((httpRequest, response) -> {
                         HttpStatusCode httpStatus = response.getStatusCode();
-                        String responseBody = readBody(response.getBody());
+                        String responseBody;
+                        try {
+                            responseBody = readBody(response.getBody());
+                        } catch (IOException exception) {
+                            captureService.captureResponseReadError(capture, httpStatus.value());
+                            throw exception;
+                        }
+                        captureService.captureResponse(capture, httpStatus.value(), responseBody);
                         LOGGER.info("Procurement document response httpStatus={} elapsedMs={}",
                                 httpStatus.value(), elapsedMs(startedAt));
 
@@ -95,6 +111,7 @@ public class ProcurementClient {
         } catch (ProcurementClientException exception) {
             throw exception;
         } catch (RestClientException exception) {
+            captureService.captureTransportError(capture);
             throw technicalException(
                     "No fue posible consumir Procurement document endpoint: " + compact(exception.getMessage()),
                     null,
@@ -250,7 +267,7 @@ public class ProcurementClient {
                 : new ProcurementClientException(message, cause);
     }
 
-    private SimpleClientHttpRequestFactory requestFactory(ProcurementClientProperties properties) {
+    private static SimpleClientHttpRequestFactory requestFactory(ProcurementClientProperties properties) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofMillis(properties.resolvedConnectTimeoutMs()));
         requestFactory.setReadTimeout(Duration.ofMillis(properties.resolvedReadTimeoutMs()));

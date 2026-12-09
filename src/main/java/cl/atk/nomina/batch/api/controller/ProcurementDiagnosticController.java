@@ -6,6 +6,8 @@ import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementClientException;
@@ -35,14 +37,17 @@ public class ProcurementDiagnosticController {
     private final NominaXmlParserService parserService;
     private final ProcurementDocumentMapper documentMapper;
     private final ProcurementClient procurementClient;
+    private final ProcurementPayloadCaptureService captureService;
 
     public ProcurementDiagnosticController(
             NominaXmlParserService parserService,
             ProcurementDocumentMapper documentMapper,
-            ProcurementClient procurementClient) {
+            ProcurementClient procurementClient,
+            ProcurementPayloadCaptureService captureService) {
         this.parserService = parserService;
         this.documentMapper = documentMapper;
         this.procurementClient = procurementClient;
+        this.captureService = captureService;
     }
 
     @PostMapping("/test")
@@ -52,7 +57,8 @@ public class ProcurementDiagnosticController {
         SelectedDocument selected = selectDocument(request);
         Nomina nomina = selected.nomina();
         DocumentoContable documento = selected.documento();
-        ProcurementDocumentPostResult procurementResult = procurementClient.postDocument(map(selected));
+        ProcurementDocumentPostResult procurementResult =
+                procurementClient.postDocument(map(selected), selected.captureContext());
 
         return new ProcurementDocumentDiagnosticResponse(
                 selected.profile().name(),
@@ -75,7 +81,10 @@ public class ProcurementDiagnosticController {
     @PostMapping("/preview")
     @Operation(summary = "[DIAGNOSTIC] Genera el JSON Procurement con lookup ASI, sin enviar el documento")
     public ProcurementDocumentRequest previewDocument(@Valid @RequestBody ProcurementDocumentDiagnosticRequest request) {
-        return map(selectDocument(request));
+        SelectedDocument selected = selectDocument(request);
+        ProcurementDocumentRequest payload = map(selected);
+        captureService.capturePreview(payload, selected.captureContext());
+        return payload;
     }
 
     private SelectedDocument selectDocument(ProcurementDocumentDiagnosticRequest request) {
@@ -104,6 +113,10 @@ public class ProcurementDiagnosticController {
     }
 
     private record SelectedDocument(ArtikosProfileType profile, Nomina nomina, int index, DocumentoContable documento) {
+        ProcurementCaptureContext captureContext() {
+            Long payroll = nomina.cabecera() == null ? null : nomina.cabecera().numeroNomina();
+            return new ProcurementCaptureContext(payroll, documento.idDocumento());
+        }
     }
 
     private ArtikosProfileType parseProfile(String profile) {

@@ -21,6 +21,7 @@ import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
@@ -243,7 +244,7 @@ class ProcurementClientTest {
     }
 
     private ProcurementClient client(RestClient restClient, ProcurementClientProperties properties) {
-        return new ProcurementClient(properties, objectMapper, restClient);
+        return new ProcurementClient(properties, objectMapper, restClient, mock(ProcurementPayloadCaptureService.class));
     }
 
     private ProcurementClientProperties enabledProperties() {

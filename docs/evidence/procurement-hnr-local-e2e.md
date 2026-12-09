@@ -34,6 +34,14 @@ de habilitar HNR en producción. La solución definitiva sigue pendiente en #32.
 | Duplicidad en QA | Repetir una boleta aceptada y verificar que ASI conserva un solo conjunto de filas. El diagnóstico refleja la aceptación directa del POST. El batch aplica la política de OK idempotente. |
 | NOMFACTRES local | Comparar `DocFolio` con `Id_Documento`, RUT original, fallback 885/886 con `Tipo_ERP` vacío, `Monto_Total`, estado y conteos OK/NOK. |
 
+Para conservar evidencia de un caso HNR, activar la
+[captura local compartida](../procurement-integration.md#captura-local-de-payloads-cmp-y-hnr).
+En la carpeta de la nómina, buscar el ID del documento y correlacionar por
+UUID. Comparar el `-request.json` con el XML de origen y usar el estado HTTP
+de la metadata y el cuerpo de respuesta para identificar un duplicado o un
+rechazo. Conservar o compartir únicamente evidencia sanitizada. Si solo se
+ejecutó preview, inspeccionar el `-preview.json` correspondiente.
+
 Referencias de JSON sintético verificadas en pruebas:
 [885](../../src/test/resources/samples/procurement/hnr-885.json),
 [886](../../src/test/resources/samples/procurement/hnr-886.json) y

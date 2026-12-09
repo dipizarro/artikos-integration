@@ -6,6 +6,7 @@ import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.domain.error.IntegrationErrorType;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementClientException;
@@ -55,7 +56,8 @@ public class ProcurementIntegrationService {
                     documento.numeroDocumento(),
                     documento.rutProveedor());
             ProcurementDocumentRequest request = documentMapper.toDocumentRequest(profile, nomina, documento);
-            ProcurementDocumentPostResult postResult = procurementClient.postDocument(request);
+            ProcurementDocumentPostResult postResult = procurementClient.postDocument(
+                    request, new ProcurementCaptureContext(numeroNomina, documento.idDocumento()));
             boolean duplicate = resultMapper.isDuplicate(postResult);
             if (duplicate) {
                 LOGGER.info("Procurement duplicate detected, treating as idempotent OK profile={} numeroNomina={} "

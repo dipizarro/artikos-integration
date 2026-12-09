@@ -11,6 +11,7 @@ import cl.atk.nomina.batch.config.AppConfigValidationProperties;
 import cl.atk.nomina.batch.config.AppDiagnosticsProperties;
 import cl.atk.nomina.batch.config.BatchExecutionProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
+import cl.atk.nomina.batch.procurement.config.ProcurementDiagnosticsProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementIntegrationProperties;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ import org.springframework.context.event.EventListener;
         AppConfigValidationProperties.class,
         BatchExecutionProperties.class,
         ProcurementClientProperties.class,
+        ProcurementDiagnosticsProperties.class,
         ProcurementIntegrationProperties.class,
         ProcurementMappingProperties.class
 })

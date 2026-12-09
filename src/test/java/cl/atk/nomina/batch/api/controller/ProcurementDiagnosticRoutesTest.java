@@ -18,14 +18,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cl.atk.nomina.batch.api.dto.ProcurementDocumentDiagnosticRequest;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
+import cl.atk.nomina.batch.procurement.config.ProcurementDiagnosticsProperties;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -40,6 +46,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ProcurementDiagnosticRoutesTest {
 
     private static final String BASE_PATH = "/api/v1/dev/procurement/documents";
+    @TempDir
+    private Path captures;
     private final HnrQaTestSetup setup = new HnrQaTestSetup();
     private final ProcurementClient client = mock(ProcurementClient.class);
     private final ObjectMapper json = new ObjectMapper();
@@ -65,13 +73,30 @@ class ProcurementDiagnosticRoutesTest {
         setup.environment.setActiveProfiles(springProfile);
         setup.stubHnrLookup();
 
-        request(mvc, "/preview", "VIDA", index, null)
+        var properties = new ProcurementDiagnosticsProperties();
+        properties.setCaptureEnabled(true);
+        properties.setCaptureDirectory(captures.toString());
+        var captureService = new ProcurementPayloadCaptureService(properties, setup.environment, json);
+        var previewMvc = MockMvcBuilders.standaloneSetup(
+                new ProcurementDiagnosticController(setup.parser(), setup.mapper(), client, captureService)).build();
+        var response = request(previewMvc, "/preview", "VIDA", index, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.COD_TIP_DOCUMT").value("HNR"))
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.NUM_DOCHON").value(folio))
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.MTO_NETO_HNR").value(total))
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.MTO_RETN_HNR").value(retention))
-                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET[0].MTO_RETN_ITEM").value(0));
+                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET[0].MTO_RETN_ITEM").value(0))
+                .andReturn().getResponse();
+        try (var paths = Files.walk(captures)) {
+            var files = paths.filter(Files::isRegularFile).toList();
+            assertThat(files).hasSize(2);
+            var preview = files.stream().filter(path -> path.toString().endsWith("-preview.json"))
+                    .findFirst().orElseThrow();
+            assertThat(Files.readString(preview)).isEqualTo(response.getContentAsString());
+            var metadata = files.stream().filter(path -> path.toString().endsWith("-metadata.json"))
+                    .findFirst().orElseThrow();
+            assertThat(json.readTree(Files.readString(metadata)).path("outcome").asText()).isEqualTo("PREVIEW");
+        }
         verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
         verifyNoInteractions(client);
     }
@@ -94,7 +119,7 @@ class ProcurementDiagnosticRoutesTest {
         setup.configureLocalReplay();
         setup.stubHnrLookup();
         var payload = ArgumentCaptor.forClass(ProcurementDocumentRequest.class);
-        when(client.postDocument(any())).thenReturn(
+        when(client.postDocument(any(), any())).thenReturn(
                 new ProcurementDocumentPostResult(false, 42, "Rejected", "Campo pendiente", null, "{}"));
 
         request(mvc, "/test", "VIDA", 1, null)
@@ -103,7 +128,7 @@ class ProcurementDiagnosticRoutesTest {
                 .andExpect(jsonPath("$.status").value("NOK"))
                 .andExpect(jsonPath("$.procurementStatusCode").value(42))
                 .andExpect(jsonPath("$.errorMessage").value("Campo pendiente"));
-        verify(client).postDocument(payload.capture());
+        verify(client).postDocument(payload.capture(), eq(new ProcurementCaptureContext(900042L, 9000422L)));
         assertThat(payload.getValue().hnr().hnrDocumt().numDochon()).isEqualTo(9002L);
     }
 
@@ -156,7 +181,8 @@ class ProcurementDiagnosticRoutesTest {
     }
 
     private MockMvc mvc(NominaXmlParserService parser) {
-        return MockMvcBuilders.standaloneSetup(new ProcurementDiagnosticController(parser, setup.mapper(), client)).build();
+        return MockMvcBuilders.standaloneSetup(new ProcurementDiagnosticController(
+                parser, setup.mapper(), client, mock(ProcurementPayloadCaptureService.class))).build();
     }
 
     private ResultActions request(

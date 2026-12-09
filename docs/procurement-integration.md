@@ -254,6 +254,55 @@ En `INFO` se registra:
 
 No se loguea el JSON completo en `INFO`. Request y response completos quedan reservados para `DEBUG`.
 
+## Captura local de payloads CMP y HNR
+
+La captura está desactivada por defecto. Para una sesión de diagnóstico, usar
+estas propiedades en `src/main/resources/application-local.properties` y
+arrancar con el [procedimiento local](artikos-replay-local.md#paso-3-levantar-la-aplicacion-local).
+El servicio solo escribe cuando todos los perfiles Spring activos son
+`local` o `qa`.
+
+```properties
+procurement.diagnostics.capture-enabled=true
+procurement.diagnostics.capture-directory=./diagnostics/procurement
+```
+
+La ruta relativa se resuelve desde el directorio de ejecución. Arrancar
+desde la raíz del repositorio crea la siguiente estructura:
+
+```text
+diagnostics/procurement/<AAAA-MM-DD>/nomina-<numero>/
+  <uuid>-documento-<id>-<CMP|HNR>-request.json
+  <uuid>-documento-<id>-<CMP|HNR>-response.json
+  <uuid>-documento-<id>-<CMP|HNR>-metadata.json
+```
+
+La fecha y hora usan la zona horaria del proceso. Sin número de nómina se
+usa `general/` y sin identificador de documento se usa `desconocido`.
+Cada intercambio tiene un UUID. Batch y `/test` conservan en UTF-8 el
+JSON preparado para el POST y el cuerpo de la respuesta tal como lo lee el
+cliente. Si el cuerpo no es JSON válido, se guarda como `-response.txt`.
+`/preview` solo genera `-preview.json` y su metadata.
+
+La metadata contiene UUID, fecha y hora, familia, identificadores
+disponibles, estado HTTP cuando se recibe y el resultado del intercambio:
+
+| Resultado | Significado |
+| --- | --- |
+| `PREPARED` | El cuerpo se preparó para enviar. El archivo por sí solo no acredita recepción. |
+| `HTTP_RESPONSE` | Se leyó el cuerpo HTTP. Revisar el código HTTP en metadata y el código funcional en el cuerpo. Incluye aceptación, duplicados, rechazos y respuestas 5xx. |
+| `NO_HTTP_RESPONSE` | Falló el transporte sin obtener un estado HTTP. Puede quedar solo el request con su metadata. |
+| `RESPONSE_READ_ERROR` | Se obtuvo el estado HTTP, pero falló la lectura del cuerpo. |
+| `PREVIEW` | El diagnóstico serializó el payload sin llamar a Procurement. |
+
+La captura no incluye encabezados, credenciales de conexión ni la URL del
+endpoint. Los cuerpos pueden contener datos personales y contables.
+Restringir el acceso al directorio, eliminar los archivos periódicamente y
+desactivar la captura al terminar. Git ignora `/diagnostics/`. Si se
+configura otra ubicación, debe quedar fuera de los archivos versionados.
+Los fallos de escritura generan una advertencia sanitizada y el flujo HTTP
+continúa con su política habitual.
+
 ## Fuera de alcance
 
 - Implementar bulk.

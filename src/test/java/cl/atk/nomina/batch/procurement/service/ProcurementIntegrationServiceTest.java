@@ -13,6 +13,7 @@ import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.domain.error.IntegrationErrorType;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementClientException;
@@ -39,7 +40,7 @@ class ProcurementIntegrationServiceTest {
         ProcurementDocumentPostResult postResult = new ProcurementDocumentPostResult(
                 true, 0, "OK", null, "CMP-1", "{}");
         when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
-        when(procurementClient.postDocument(request)).thenReturn(postResult);
+        when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
@@ -48,7 +49,7 @@ class ProcurementIntegrationServiceTest {
                 .processDocument(ArtikosProfileType.VIDA, nomina, documento);
 
         assertThat(result.status()).isEqualTo("OK");
-        verify(procurementClient).postDocument(request);
+        verify(procurementClient).postDocument(request, captureContext(nomina, documento));
     }
 
     @Test
@@ -61,7 +62,7 @@ class ProcurementIntegrationServiceTest {
         ProcurementDocumentPostResult postResult = new ProcurementDocumentPostResult(
                 false, -1, "Rechazado", "Regla funcional", null, "{}");
         when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
-        when(procurementClient.postDocument(request)).thenReturn(postResult);
+        when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
@@ -88,7 +89,7 @@ class ProcurementIntegrationServiceTest {
                 null,
                 "{}");
         when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
-        when(procurementClient.postDocument(request)).thenReturn(postResult);
+        when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
@@ -129,7 +130,8 @@ class ProcurementIntegrationServiceTest {
         ProcurementClient procurementClient = mock(ProcurementClient.class);
         ProcurementDocumentRequest request = new ProcurementDocumentRequest("CMP", null, null);
         when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
-        when(procurementClient.postDocument(request)).thenThrow(new ProcurementClientException("timeout"));
+        when(procurementClient.postDocument(request, captureContext(nomina, documento)))
+                .thenThrow(new ProcurementClientException("timeout"));
 
         ProcurementIntegrationService service = new ProcurementIntegrationService(
                 documentMapper,
@@ -140,5 +142,8 @@ class ProcurementIntegrationServiceTest {
                 .isInstanceOf(ArtikosIntegrationException.class)
                 .satisfies(exception -> assertThat(((ArtikosIntegrationException) exception).getErrorType())
                         .isEqualTo(IntegrationErrorType.PROCUREMENT_TECHNICAL_ERROR));
+    }
+    private ProcurementCaptureContext captureContext(Nomina nomina, DocumentoContable documento) {
+        return new ProcurementCaptureContext(nomina.cabecera().numeroNomina(), documento.idDocumento());
     }
 }

@@ -23,6 +23,7 @@ import cl.atk.nomina.batch.domain.artikos.ArtikosOperationConfig;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
@@ -318,7 +319,7 @@ class ProcurementHnrIntegrationTest {
         var properties = new ProcurementClientProperties();
         properties.setEnabled(true);
         properties.setBaseUrl(BASE_URL);
-        var client = new ProcurementClient(properties, json, builder.build());
+        var client = new ProcurementClient(properties, json, builder.build(), mock(ProcurementPayloadCaptureService.class));
         return new ProcurementDocumentProcessingService(new ProcurementIntegrationService(
                 setup.mapper(), client, new ProcurementResultMapper(new ProcurementDuplicateDetector())));
     }

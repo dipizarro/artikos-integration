@@ -11,6 +11,8 @@ import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementCaptureContext;
+import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentPostResult;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
@@ -32,13 +34,15 @@ class ProcurementDiagnosticControllerTest {
         ProcurementDocumentRequest procurementRequest = new ProcurementDocumentRequest("CMP", null, null);
         when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
                 .thenReturn(procurementRequest);
-        when(procurementClient.postDocument(procurementRequest))
+        var captureContext = new ProcurementCaptureContext(15960L, documento.idDocumento());
+        when(procurementClient.postDocument(procurementRequest, captureContext))
                 .thenReturn(new ProcurementDocumentPostResult(true, 0, "OK", null, "CMP-123", "{}"));
 
         ProcurementDocumentDiagnosticResponse response = new ProcurementDiagnosticController(
                 parserService,
                 documentMapper,
-                procurementClient)
+                procurementClient,
+                mock(ProcurementPayloadCaptureService.class))
                 .testDocument(new ProcurementDocumentDiagnosticRequest("VIDA", 0, null));
 
         assertThat(response.profile()).isEqualTo("VIDA");
@@ -50,6 +54,6 @@ class ProcurementDiagnosticControllerTest {
         assertThat(response.status()).isEqualTo("OK");
         assertThat(response.externalDocumentId()).isEqualTo("CMP-123");
         verify(documentMapper).toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento);
-        verify(procurementClient).postDocument(procurementRequest);
+        verify(procurementClient).postDocument(procurementRequest, captureContext);
     }
 }

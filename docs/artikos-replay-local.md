@@ -91,6 +91,15 @@ Comando de arranque con perfil local y archivo de configuracion local:
 mvn spring-boot:run "-Dspring-boot.run.profiles=local" "-Dspring-boot.run.arguments=--spring.config.additional-location=file:./src/main/resources/application-local.properties"
 ```
 
+Para conservar evidencia CMP o HNR de esta sesión, agregar
+`procurement.diagnostics.capture-enabled=true` al mismo archivo local antes
+de arrancar. Al iniciar desde la raíz, las capturas aparecen en
+`diagnostics/procurement/<fecha>/nomina-<numero>/`. Correlacionar el request,
+la respuesta y la metadata por el UUID del nombre del archivo. El preview
+produce su propio JSON con sufijo `-preview.json`. Limitar el acceso a los
+archivos, eliminarlos periódicamente y desactivar la captura después de la
+prueba. Ver [formato y estados de captura](procurement-integration.md#captura-local-de-payloads-cmp-y-hnr).
+
 ### Preview opcional o envío individual
 
 El batch del paso 4 puede ejecutarse directamente. Para usar el diagnóstico,
