@@ -129,6 +129,40 @@ comando si se cambió la configuración. El envío individual es independiente d
 Invoke-RestMethod -Method Post -Uri "$diagnostico/test" -ContentType 'application/json; charset=utf-8' -Body $payload
 ```
 
+### Captura local de NOMFACTRES
+
+Para guardar evidencia de NOMFACTRES, agregar al archivo local antes del
+arranque:
+
+```properties
+artikos.diagnostics.capture-enabled=true
+artikos.diagnostics.capture-directory=./diagnostics/artikos
+```
+
+La captura está desactivada por defecto y solo escribe cuando todos los
+perfiles Spring activos son `local` o `qa`. En replay, mantener
+`artikos.source.mode=local-xml` y `artikos.result.enabled=false`.
+El batch guarda en UTF-8 el XML consolidado, incluso con el envío
+deshabilitado. Busca los archivos en
+`diagnostics/artikos/<AAAA-MM-DD>/nomina-<numero>/`, o en `general/` si
+falta el número de nómina. El prefijo `job-<jobExecutionId>-<uuid>`
+correlaciona `-nomfactres.xml` y `-metadata.json`. La metadata registra
+perfil, fecha, resultado de nómina, conteos y estado de entrega
+(`LOCAL_ONLY` o `DRY_RUN` en replay).
+
+Si se realiza un envío autorizado fuera del replay, el cliente conserva
+`-soap-request.xml` con el token enmascarado y un
+`-soap-response-<intento>.xml` por cada respuesta leída. Ante timeout sin
+respuesta, registra `NO_HTTP_RESPONSE`. `HTTP_RESPONSE` acredita recepción
+HTTP, con el resultado funcional disponible en el cuerpo SOAP. El replay
+genera únicamente el XML consolidado y su metadata. Los fallos de escritura
+emiten un aviso sanitizado y el batch conserva su resultado.
+
+La ruta relativa parte del directorio de ejecución y `/diagnostics/`
+está excluido de Git. Restringir el acceso, eliminar las capturas
+periódicamente y desactivar la captura al terminar. Compartir solo ejemplos
+sanitizados. Ver [validación de NOMFACTRES HNR](evidence/procurement-hnr-local-e2e.md#validación-de-nomfactres-hnr).
+
 ## Paso 4: ejecutar el batch
 
 Endpoint:

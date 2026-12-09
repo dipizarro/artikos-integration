@@ -37,6 +37,7 @@ import cl.atk.nomina.batch.service.NominaResultXmlService;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.service.SimulatedDocumentProcessingService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
+import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import org.junit.jupiter.api.Test;
@@ -561,6 +562,7 @@ class ArtikosBatchFlowTest {
                 store,
                 sourceProperties,
                 outboundProperties(true, true),
+                mock(ArtikosNomfactresCaptureService.class),
                 "VIDA",
                 dryRun,
                 7L);

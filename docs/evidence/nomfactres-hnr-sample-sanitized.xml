@@ -1,0 +1,39 @@
+<Message>
+  <MessageId>
+    <MsgCode>NOMFACTRES</MsgCode>
+    <MsgDesc>Actualizacion de carga de documentos</MsgDesc>
+    <MsgVersion>V2.0</MsgVersion>
+    <MsgFromAddress>ZSVIDA</MsgFromAddress>
+    <MsgToAddress>ARTIKOS</MsgToAddress>
+    <MsgDateTime>09/12/2026 10:00:00</MsgDateTime>
+    <MsgNumber></MsgNumber>
+    <MsgCodSis>SAF</MsgCodSis>
+    <DocFileName></DocFileName>
+  </MessageId>
+  <Respuesta>
+    <Cabecera>
+      <NumeroNomina>900042</NumeroNomina>
+      <CantidadOK>1</CantidadOK>
+      <CantidadNOK>1</CantidadNOK>
+      <CantidadInformados>2</CantidadInformados>
+    </Cabecera>
+    <Documentos>
+      <Doc>
+        <DocFolio>9000421</DocFolio>
+        <DocRutProveedor>10000001-K</DocRutProveedor>
+        <DocTipoDoc>885</DocTipoDoc>
+        <Monto>8000</Monto>
+        <DocEstado>OK</DocEstado>
+        <DocDescEstado>Documento procesado correctamente en Procurement</DocDescEstado>
+      </Doc>
+      <Doc>
+        <DocFolio>9000422</DocFolio>
+        <DocRutProveedor>10000002-8</DocRutProveedor>
+        <DocTipoDoc>886</DocTipoDoc>
+        <Monto>294985</Monto>
+        <DocEstado>NOK</DocEstado>
+        <DocDescEstado>Campo inválido: A &amp; B &lt; C &gt; D &quot;comillas&quot; &apos;apóstrofo&apos;</DocDescEstado>
+      </Doc>
+    </Documentos>
+  </Respuesta>
+</Message>

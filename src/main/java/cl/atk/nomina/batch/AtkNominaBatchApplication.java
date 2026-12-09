@@ -3,6 +3,7 @@ package cl.atk.nomina.batch;
 import static cl.atk.nomina.batch.shared.DeploymentFixVersion.FIX_VERSION;
 
 import cl.atk.nomina.batch.config.ArtikosProperties;
+import cl.atk.nomina.batch.config.ArtikosDiagnosticsProperties;
 import cl.atk.nomina.batch.config.ArtikosHttpProperties;
 import cl.atk.nomina.batch.config.ArtikosOutboundProperties;
 import cl.atk.nomina.batch.config.ArtikosRetryProperties;
@@ -25,6 +26,7 @@ import org.springframework.context.event.EventListener;
 @SpringBootApplication
 @EnableConfigurationProperties({
         ArtikosProperties.class,
+        ArtikosDiagnosticsProperties.class,
         ArtikosHttpProperties.class,
         ArtikosOutboundProperties.class,
         ArtikosRetryProperties.class,

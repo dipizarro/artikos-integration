@@ -12,6 +12,8 @@ import cl.atk.nomina.batch.service.ControlNominaCompanyResolver;
 import cl.atk.nomina.batch.service.ControlNominaService;
 import cl.atk.nomina.batch.service.NominaErrorPolicyService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
+import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
+import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService.Outcome;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import cl.atk.nomina.batch.shared.logging.LoggingContext;
@@ -34,6 +36,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
     private final BatchResultStore batchResultStore;
     private final ArtikosSourceProperties sourceProperties;
     private final ArtikosOutboundProperties outboundProperties;
+    private final ArtikosNomfactresCaptureService captureService;
     private final ArtikosProfileType profile;
     private final boolean dryRun;
     private final Long jobExecutionId;
@@ -47,6 +50,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
             BatchResultStore batchResultStore,
             ArtikosSourceProperties sourceProperties,
             ArtikosOutboundProperties outboundProperties,
+            ArtikosNomfactresCaptureService captureService,
             String profile,
             String dryRun,
             Long jobExecutionId) {
@@ -58,6 +62,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
         this.batchResultStore = batchResultStore;
         this.sourceProperties = sourceProperties;
         this.outboundProperties = outboundProperties;
+        this.captureService = captureService;
         this.profile = ArtikosProfileType.from(profile);
         this.dryRun = Boolean.parseBoolean(dryRun);
         this.jobExecutionId = jobExecutionId;
@@ -75,6 +80,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
                 ResultadoNomina resultWithJob = result.withJobExecutionId(jobExecutionId);
                 LoggingContext.putNumeroNomina(resultWithJob.numeroNomina());
                 if (dryRun) {
+                    captureService.captureGenerated(profile, resultWithJob, resultWithJob.nomfactresXml(), Outcome.DRY_RUN);
                     LOGGER.info("Dry-run storing local result jobExecutionId={} profile={} numeroNomina={} status={}",
                             jobExecutionId, profile, resultWithJob.numeroNomina(), resultWithJob.status());
                     completedResults.add(resultWithJob);
@@ -95,6 +101,7 @@ public class ArtikosNominaResultItemWriter implements ItemWriter<ResultadoNomina
 
     private void sendResultToArtikos(ResultadoNomina result) {
         if (sourceProperties.isLocalXmlMode() || !outboundProperties.isResultEnabled()) {
+            captureService.captureGenerated(profile, result, result.nomfactresXml(), Outcome.LOCAL_ONLY);
             LOGGER.warn("Skipping Artikos NOMFACTRES send because local XML mode or result disabled is active "
                             + "profile={} jobExecutionId={} numeroNomina={} sourceMode={} resultEnabled={}",
                     profile,

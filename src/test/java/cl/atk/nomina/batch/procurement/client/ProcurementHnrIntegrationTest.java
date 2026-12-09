@@ -15,6 +15,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import cl.atk.nomina.batch.batch.processor.ArtikosNominaItemProcessor;
 import cl.atk.nomina.batch.batch.writer.ArtikosNominaResultItemWriter;
+import cl.atk.nomina.batch.config.ArtikosDiagnosticsProperties;
 import cl.atk.nomina.batch.domain.ControlNominaEntity;
 import cl.atk.nomina.batch.domain.ControlNominaStatus;
 import cl.atk.nomina.batch.domain.ResultadoDocumento;
@@ -39,16 +40,27 @@ import cl.atk.nomina.batch.service.NominaProcessingService;
 import cl.atk.nomina.batch.service.NominaReprocessingPolicyService;
 import cl.atk.nomina.batch.service.NominaResultXmlService;
 import cl.atk.nomina.batch.service.artikos.ArtikosGenericSoapResponseParser;
+import cl.atk.nomina.batch.service.artikos.ArtikosNomfactresCaptureService;
 import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.batch.item.Chunk;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -56,11 +68,17 @@ import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
 class ProcurementHnrIntegrationTest {
 
     private static final String BASE_URL = "https://procurement.test";
     private static final String ENDPOINT = BASE_URL + "/api/v1/document";
+    private static final String REJECTION = "Campo inválido: A & B < C > D \"comillas\" 'apóstrofo'";
+    @TempDir
+    private Path captureDirectory;
     private final HnrQaTestSetup setup = new HnrQaTestSetup();
     private final ObjectMapper json = new ObjectMapper();
     private final RestClient.Builder builder = RestClient.builder();
@@ -163,21 +181,30 @@ class ProcurementHnrIntegrationTest {
 
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource({
-            "DUPLICATE, SUCCESS, 2, 0, OK",
-            "REJECTED, SUCCESS, 1, 1, NOK",
-            "MAPPING_ERROR, SUCCESS, 1, 1, NOK",
-            "TECHNICAL_ERROR, SUCCESS, 1, 1, NOK",
-            "SUCCESS, DUPLICATE, 2, 0, OK",
-            "DUPLICATE, DUPLICATE, 2, 0, OK",
-            "REJECTED, REJECTED, 0, 2, NOK"
+            "SUCCESS, SUCCESS, 2, 0, OK, BHE",
+            "SUCCESS, REJECTED, 1, 1, NOK, 885",
+            "DUPLICATE, SUCCESS, 2, 0, OK, 885",
+            "REJECTED, SUCCESS, 1, 1, NOK, 885",
+            "MAPPING_ERROR, SUCCESS, 1, 1, NOK, 885",
+            "TECHNICAL_ERROR, SUCCESS, 1, 1, NOK, 885",
+            "SUCCESS, DUPLICATE, 2, 0, OK, 885",
+            "DUPLICATE, DUPLICATE, 2, 0, OK, 885",
+            "REJECTED, REJECTED, 0, 2, NOK, 885"
     })
     void processesBothDocumentsAndWritesOneNomfactres(
-            DocumentOutcome first, DocumentOutcome second, int totalOk, int totalNok, ControlNominaStatus status) {
-        var nomina = setup.parser().parseSampleFile();
+            DocumentOutcome first, DocumentOutcome second, int totalOk, int totalNok, ControlNominaStatus status,
+            String firstResultType) throws Exception {
+        String input = new ClassPathResource(HnrQaTestSetup.HNR_SAMPLE).getContentAsString(StandardCharsets.UTF_8)
+                .replaceFirst("<Monto_Neto>294985</Monto_Neto>", "<Monto_Neto>250000</Monto_Neto>");
+        if ("BHE".equals(firstResultType)) {
+            input = input.replaceFirst("<Tipo_ERP\\s*/>", "<Tipo_ERP>BHE</Tipo_ERP>");
+        }
+        var nomina = setup.parser().parseFromString(input);
         var profile = ArtikosProfileType.VIDA;
         long jobId = 1L;
         long payroll = nomina.cabecera().numeroNomina();
         assertThat(nomina.documentos()).hasSize(2);
+        assertThat(nomina.documentos().get(1).montoNeto()).isEqualByComparingTo("250000");
         if (first == DocumentOutcome.MAPPING_ERROR) {
             when(setup.lookup.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
                     .thenThrow(new ProcurementMappingException("ITEM_DET sin homologar"))
@@ -209,32 +236,62 @@ class ProcurementHnrIntegrationTest {
         var processing = new NominaProcessingService(documentProcessing(), null, new NominaResultXmlService(), company);
         var processor = new ArtikosNominaItemProcessor(control, company, soap, responseParser, processing, errors,
                 new NominaReprocessingPolicyService(control), setup.source, setup.outbound, jobId, "false");
+        var diagnostics = new ArtikosDiagnosticsProperties();
+        diagnostics.setCaptureEnabled(true);
+        diagnostics.setCaptureDirectory(captureDirectory.toString());
+        var capture = new ArtikosNomfactresCaptureService(diagnostics, setup.environment, json);
         var writer = new ArtikosNominaResultItemWriter(soap, responseParser, control, company, errors,
-                resultStore, setup.source, setup.outbound, profile.name(), "false", jobId);
+                resultStore, setup.source, setup.outbound, capture, profile.name(), "false", jobId);
 
         var result = processor.process(new ArtikosFetchedNomina(
                 profile, nomina, payroll, nomina.cabecera().tipoNomina(), 2, null, false));
 
         assertThat(savedControl.get().getStatus()).isEqualTo(ControlNominaStatus.PROCESSING);
+        assertThat(nomina.documentos().get(0).tipoDocumento()).isEqualTo("885");
+        assertThat(nomina.documentos().get(1).tipoErp()).isEmpty();
         assertThat(result.documentos()).satisfiesExactly(
-                document -> assertDocument(document, first, "9000421", "10000001-K", "885", "8000"),
+                document -> assertDocument(document, first, "9000421", "10000001-K", firstResultType, "8000"),
                 document -> assertDocument(document, second, "9000422", "10000002-8", "886", "294985"));
         assertThat(result.totalDocuments()).isEqualTo(2);
         assertThat(result.totalOk()).isEqualTo(totalOk);
         assertThat(result.totalNok()).isEqualTo(totalNok);
         assertThat(result.status()).isEqualTo(status.name());
-        assertThat(result.nomfactresXml()).containsOnlyOnce("<MsgCode>NOMFACTRES</MsgCode>")
-                .contains("<CantidadOK>" + totalOk + "</CantidadOK>",
-                        "<CantidadNOK>" + totalNok + "</CantidadNOK>",
-                        "<CantidadInformados>2</CantidadInformados>")
-                .containsOnlyOnce("<DocFolio>9000421</DocFolio>")
-                .containsOnlyOnce("<DocFolio>9000422</DocFolio>")
-                .containsSubsequence(
-                        nomfactresDocument("9000421", "10000001-K", "885", "8000", first.status),
-                        nomfactresDocument("9000422", "10000002-8", "886", "294985", second.status));
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        var xml = factory.newDocumentBuilder().parse(new InputSource(new StringReader(result.nomfactresXml())));
+        var xpath = XPathFactory.newInstance().newXPath();
+        assertThat(xpath.evaluate("/Message/MessageId/MsgCode", xml)).isEqualTo("NOMFACTRES");
+        String header = "/Message/Respuesta/Cabecera/";
+        assertThat(xpath.evaluate(header + "NumeroNomina", xml)).isEqualTo("900042");
+        assertThat(xpath.evaluate(header + "CantidadOK", xml)).isEqualTo(Integer.toString(totalOk));
+        assertThat(xpath.evaluate(header + "CantidadNOK", xml)).isEqualTo(Integer.toString(totalNok));
+        assertThat(xpath.evaluate(header + "CantidadInformados", xml)).isEqualTo("2");
+        NodeList docs = (NodeList) xpath.evaluate("/Message/Respuesta/Documentos/Doc", xml, XPathConstants.NODESET);
+        assertThat(docs.getLength()).isEqualTo(2);
+        assertXmlDocument(xpath, docs.item(0), first, "9000421", "10000001-K", firstResultType, "8000",
+                result.documentos().get(0).message());
+        assertXmlDocument(xpath, docs.item(1), second, "9000422", "10000002-8", "886", "294985",
+                result.documentos().get(1).message());
 
         writer.write(new Chunk<>(result));
 
+        try (var paths = Files.walk(captureDirectory)) {
+            var files = paths.filter(Files::isRegularFile).toList();
+            assertThat(files).hasSize(2);
+            var captureXml = files.stream().filter(path -> path.toString().endsWith("-nomfactres.xml"))
+                    .findFirst().orElseThrow();
+            var metadata = files.stream().filter(path -> path.toString().endsWith("-metadata.json"))
+                    .findFirst().orElseThrow();
+            assertThat(Files.readString(captureXml)).isEqualTo(result.nomfactresXml());
+            var record = json.readTree(Files.readString(metadata));
+            assertThat(record.path("jobExecutionId").asLong()).isEqualTo(jobId);
+            assertThat(record.path("numeroNomina").asLong()).isEqualTo(payroll);
+            assertThat(record.path("resultStatus").asText()).isEqualTo(status.name());
+            assertThat(record.path("totalOk").asInt()).isEqualTo(totalOk);
+            assertThat(record.path("totalNok").asInt()).isEqualTo(totalNok);
+            assertThat(record.path("outcome").asText()).isEqualTo("LOCAL_ONLY");
+            assertThat(record.path("attempts").asInt()).isZero();
+        }
         assertThat(resultStore.getNominaResults(jobId)).containsExactly(result);
         assertThat(resultStore.getSummary(jobId).nomfactresGenerated()).isEqualTo(1);
         assertThat(savedControl.get()).satisfies(entity -> {
@@ -274,11 +331,14 @@ class ProcurementHnrIntegrationTest {
         }
     }
 
-    private String nomfactresDocument(String folio, String rut, String type, String amount, String status) {
-        return "<Doc><DocFolio>%s</DocFolio><DocRutProveedor>%s</DocRutProveedor>"
-                .formatted(folio, rut)
-                + "<DocTipoDoc>%s</DocTipoDoc><Monto>%s</Monto><DocEstado>%s</DocEstado>"
-                .formatted(type, amount, status);
+    private void assertXmlDocument(XPath xpath, Node doc, DocumentOutcome outcome,
+            String folio, String rut, String type, String amount, String expectedMessage) throws Exception {
+        assertThat(xpath.evaluate("DocFolio", doc)).isEqualTo(folio);
+        assertThat(xpath.evaluate("DocRutProveedor", doc)).isEqualTo(rut);
+        assertThat(xpath.evaluate("DocTipoDoc", doc)).isEqualTo(type);
+        assertThat(xpath.evaluate("Monto", doc)).isEqualTo(amount);
+        assertThat(xpath.evaluate("DocEstado", doc)).isEqualTo(outcome.status);
+        assertThat(xpath.evaluate("DocDescEstado", doc)).isEqualTo(expectedMessage).startsWith(outcome.message);
     }
 
     private enum DocumentOutcome {
@@ -288,8 +348,8 @@ class ProcurementHnrIntegrationTest {
         SUCCESS("OK", "Documento procesado correctamente en Procurement", withStatus(HttpStatus.CREATED).body("""
                 {"payload":null,"statusCode":0,"message":"success","error":null}
                 """).contentType(MediaType.APPLICATION_JSON)),
-        REJECTED("NOK", "Campo pendiente", withStatus(HttpStatus.BAD_REQUEST).body("""
-                {"payload":null,"statusCode":42,"message":null,"error":"Campo pendiente"}
+        REJECTED("NOK", REJECTION, withStatus(HttpStatus.BAD_REQUEST).body("""
+                {"payload":null,"statusCode":42,"message":"Campo inválido: A & B < C > D \\"comillas\\" 'apóstrofo'","error":null}
                 """).contentType(MediaType.APPLICATION_JSON)),
         MAPPING_ERROR("NOK", "PROCUREMENT_MAPPING_ERROR: ITEM_DET sin homologar", null),
         TECHNICAL_ERROR("NOK", "PROCUREMENT_TECHNICAL_ERROR", withServerError());

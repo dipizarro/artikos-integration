@@ -1,8 +1,10 @@
 # Procurement HNR en local y QA (#34)
 
-Las pruebas automatizadas usan XML sintético, ASI simulado y HTTP simulado. La
-aceptación del contrato, la escritura de registros en ASI QA y la aceptación de
-NOMFACTRES por Artikos quedan pendientes de validación real.
+Las pruebas de fábrica reportaron persistencia HNR exitosa en Procurement y
+ASI tras las correcciones del folio interno y la precisión decimal de
+`PCT_RETN` en Procurement. Las pruebas automatizadas de este documento
+usan XML sintético, ASI simulado y HTTP simulado. La aceptación de NOMFACTRES
+HNR por Artikos queda pendiente de validación real.
 
 ## Escenarios HNR
 
@@ -12,7 +14,7 @@ recuperar NOMFACTRES. La familia se detecta desde el XML. El preview y el POST i
 del mismo procedimiento. Antes de cualquier POST real, verificar
 operacionalmente que Procurement y ambas conexiones Oracle compartidas apunten a QA.
 
-La última ejecución real superó la validación de `PCT_RETN` con el valor
+Una ejecución de fábrica anterior superó la validación de `PCT_RETN` con el valor
 temporal y exigió informar `HNR_DOCUMT_DET_RUT`. Se confirmó un único objeto
 por documento, con el RUT numérico del proveedor en ambos campos y vigencia
 `V`, siguiendo el criterio de CMP.
@@ -112,13 +114,12 @@ ejecutó con `mvn -B clean verify` y Java 17 en una copia aislada de los
 archivos versionados. Las 274 pruebas aprobaron, incluidas las comparaciones
 de JSON CMP y HNR, además de los casos con porcentaje temporal configurado.
 El build generó el JAR.
-Esta ejecución usó ASI y HTTP simulados para HNR. La repetición en fábrica
-queda pendiente.
+Esta ejecución usó ASI y HTTP simulados para HNR.
 
 - [ ] Inspeccionar el payload de 885 y 886 con datos QA autorizados y cuentas homologadas.
-- [ ] Repetir las pruebas de fábrica con el análisis RUT informado y `PCT_RETN` configurado temporalmente. Registrar aceptaciones y rechazos del POST en QA.
+- [x] Verificar la persistencia HNR en la prueba de fábrica reportada.
 - [ ] Confirmar cabecera, detalles y duplicidad con consultas ASI QA.
-- [ ] Ejecutar batch local y conservar evidencia sanitizada del NOMFACTRES local.
+- [x] Verificar el NOMFACTRES local con datos sintéticos y conservar un ejemplo sanitizado.
 - [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [ ] Resolver en #32 el origen definitivo de `PCT_RETN` y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.
 
@@ -130,8 +131,53 @@ Procurement y Oracle rechazó el insert con
 La regla confirmada usa `Cabecera.Fecha_Nomina` como fecha de comprobante,
 tal como en CMP. El mapper HNR convierte, por ejemplo, `2026-11-26 10:00:00`
 en `2026-11-26` mediante `ProcurementDateMapper`. La fecha de emisión y
-la de vencimiento conservan sus fuentes. La persistencia con esta
-corrección queda pendiente de una nueva prueba de fábrica.
+la de vencimiento conservan sus fuentes. Una prueba de fábrica posterior
+reportó persistencia exitosa.
+
+## Validación de NOMFACTRES HNR
+
+La referencia versionada [NOMFACTRES CMP](nomfactres-sample-sanitized.xml)
+muestra la estructura `Message/Respuesta`, con una cabecera de conteos y
+un elemento `Doc` por documento. Se verificó esa estructura para HNR y se
+contrastó el empaquetado con `ArtikosResultadoSoapRequestBuilder`, que
+escapa el XML consolidado dentro de `MsgXmlDocument` al enviar. El
+[ejemplo HNR sanitizado](nomfactres-hnr-sample-sanitized.xml) usa el caso
+sintético éxito → rechazo. Su fecha de mensaje es ilustrativa.
+
+| Campo | Regla existente verificada |
+| --- | --- |
+| `DocFolio` | `Id_Documento` de Artikos. |
+| `DocRutProveedor` | RUT original, incluido guion y dígito verificador. |
+| `DocTipoDoc` | `Tipo_ERP` si está informado. Con `Tipo_ERP` vacío, usa `Tipo_Documento` (885 o 886 en HNR). Se conserva la normalización existente de alias CMP. |
+| `Monto` | `Monto_Total` del XML, incluso cuando difiere de `Monto_Neto`. |
+| `DocEstado` | OK para éxito o duplicado reconocido. NOK para rechazo o error individual controlado. |
+| `DocDescEstado` | Detalle del resultado, compactado, truncado y escapado al generar el XML. |
+
+`ProcurementResultMapper` traduce los resultados funcionales.
+`ProcurementDocumentProcessingService` conserva el orden y continúa
+después de un error individual controlado. `ResultadoDocumento` resuelve
+los valores de origen y `NominaProcessingService` consolida una nómina.
+`NominaResultXmlService` genera un solo XML y el writer conserva las
+reglas existentes de `CONTROL_NOMINA`. `ArtikosSoapClient` reutiliza
+ese XML cuando hay envío, con su política de reintentos existente.
+
+Con dos documentos se probaron éxito → éxito, éxito → duplicado,
+duplicado → éxito, ambos duplicados, éxito → rechazo, rechazo → éxito,
+ambos rechazados, error de mapping → éxito y HTTP 500 → éxito. Cada caso
+verifica el XML parseado, los documentos en orden, los conteos y una única
+captura NOMFACTRES sin SOAP en modo local. Los casos de rechazo reconstruyen
+el texto con `&`, `<`, `>` y comillas al parsear el XML. El transporte
+SOAP simulado cubre el enmascarado de tokens, correlación de respuestas en
+reintentos y timeout sin respuesta.
+
+La regresión con `mvn -B clean verify` aprobó 303 pruebas, incluidas CMP,
+las restricciones del guard HNR y el comportamiento de `CONTROL_NOMINA`.
+
+**Pendientes de confirmación con Artikos.** Confirmar si HNR debe reportar
+885/886 o BHE en `DocTipoDoc`, y si `Monto` debe representar el monto bruto
+o el líquido. La evidencia verifica el comportamiento actual del Adapter.
+Para repetir la captura sin enviar, usar el
+[procedimiento local NOMFACTRES](../artikos-replay-local.md#captura-local-de-nomfactres).
 
 ## Continuidad e idempotencia de la nómina
 
