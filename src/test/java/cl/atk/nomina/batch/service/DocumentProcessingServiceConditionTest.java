@@ -13,6 +13,7 @@ import cl.atk.nomina.batch.batch.processor.NominaDocumentoItemProcessor;
 import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.procurement.service.ProcurementDocumentProcessingService;
 import cl.atk.nomina.batch.procurement.service.ProcurementIntegrationService;
 import org.junit.jupiter.api.Test;
@@ -58,14 +59,14 @@ class DocumentProcessingServiceConditionTest {
                     var nomina = parser.parseSampleFile();
                     var integration = context.getBean(ProcurementIntegrationService.class);
                     var resultado = new ResultadoDocumento(null, "OK", "Procurement");
-                    when(integration.processDocument(eq(ArtikosProfileType.VIDA), same(nomina), any()))
+                    when(integration.processDocument(eq(ArtikosProfileType.VIDA), same(nomina), any(), any()))
                             .thenReturn(resultado);
 
                     assertThat(context.getBean(DocumentProcessingService.class)
                             .processDocuments(ArtikosProfileType.VIDA, nomina))
                             .hasSize(nomina.documentos().size()).allMatch(resultado::equals);
                     nomina.documentos().forEach(documento ->
-                            verify(integration).processDocument(ArtikosProfileType.VIDA, nomina, documento));
+                            verify(integration).processDocument(eq(ArtikosProfileType.VIDA), same(nomina), same(documento), any()));
                 });
     }
 
@@ -76,6 +77,11 @@ class DocumentProcessingServiceConditionTest {
         @Bean
         NominaDocumentoItemProcessor nominaDocumentoItemProcessor() {
             return new NominaDocumentoItemProcessor();
+        }
+
+        @Bean
+        ProcurementMappingLookupService procurementMappingLookupService() {
+            return mock(ProcurementMappingLookupService.class);
         }
 
         @Bean

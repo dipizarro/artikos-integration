@@ -24,26 +24,21 @@ import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.boot.context.properties.bind.Bindable;
-import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 class ProcurementHnrDocumentMapperTest {
 
+    private static final BigDecimal INSTITUTIONAL_RATE = new BigDecimal("15.25");
     private final ProcurementMappingLookupService lookupService = mock(ProcurementMappingLookupService.class);
     private final ProcurementTaxTypeResolver taxTypeResolver = mock(ProcurementTaxTypeResolver.class);
     private final ProcurementMappingProperties properties = new ProcurementMappingProperties();
@@ -51,7 +46,8 @@ class ProcurementHnrDocumentMapperTest {
     private final ProcurementHnrDocumentMapper mapper = new ProcurementHnrDocumentMapper(
             familyResolver, new ArtikosDocumentTypeMapper(), new ProcurementDocumentGlossMapper(),
             new ArtikosCompanyMapper(), new ProcurementDateMapper(),
-            new ProcurementDistributionResolver(properties, taxTypeResolver, lookupService, familyResolver), properties);
+            new ProcurementDistributionResolver(properties, taxTypeResolver, lookupService, familyResolver),
+            properties, lookupService);
     private final Nomina nomina = parse("hnr-synthetic-v2.xml");
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -59,8 +55,10 @@ class ProcurementHnrDocumentMapperTest {
     @CsvSource({"0, 885, 8000, 0", "1, 886, 294985, 44985"})
     void mapsSyntheticXmlWithoutRecalculatingAmounts(int index, String type, long total, long retention) throws IOException {
         var document = nomina.documentos().get(index);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+        String tax = retention == 0 ? "EXE" : "RET";
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, tax))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
         var request = map(document);
         var header = request.hnr().hnrDocumt();
@@ -99,41 +97,33 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(detail.mtoMndorg()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoTotItem()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoRetnItem()).isEqualTo(BigDecimal.ZERO);
-        assertThat(detail.pctRetn()).isNull();
-        verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        assertThat(detail.pctRetn()).isEqualTo(retention == 0 ? BigDecimal.ZERO : INSTITUTIONAL_RATE);
+        verify(lookupService, times(retention == 0 ? 0 : 1)).resolveHnrRetentionRate();
+        verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, tax);
         verifyNoMoreInteractions(lookupService);
         verifyNoInteractions(taxTypeResolver);
         checkExample(type, request);
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 885", "1, 886"})
-    void transmitsConfiguredWithholdingPercentageWithoutChangingAnyOtherField(int index, String tipo) throws IOException {
+    @CsvSource({"0, EXE, 0", "1, RET, 15.25"})
+    void appliesDocumentWithholdingToAllDistributions(int index, String tax, BigDecimal percentage) throws IOException {
         var source = new ClassPathResource("samples/hnr-synthetic-v2.xml");
         var xml = source.getContentAsString(StandardCharsets.UTF_8)
                 .replaceAll("(?s)(<Distribucion>.*?</Distribucion>)", "$1$1");
         var parsed = new NominaXmlParserService(source).parseFromString(xml);
         var document = parsed.documentos().get(index);
-        assertThat(document.tipoDocumento()).isEqualTo(tipo);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, tax))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
-        JsonNode expected = objectMapper.valueToTree(mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document));
-        var expectedLines = expected.path("HNR").path("HNR_DOCUMT_DET");
-        assertThat(expectedLines).hasSize(2);
-        var configuredPercentage = new BigDecimal("12.25");
-        for (JsonNode line : expectedLines) {
-            assertThat(line.path("PCT_RETN").isNull()).isTrue();
-            ((ObjectNode) line).put("PCT_RETN", configuredPercentage);
-        }
+        var lines = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document).hnr().hnrDocumtDet();
 
-        new Binder(new MapConfigurationPropertySource(Map.of("procurement.mapping.hnr.pct-retn", "12.25")))
-                .bind("procurement.mapping", Bindable.ofInstance(properties));
-        var actual = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document);
-
-        assertThat(actual.hnr().hnrDocumtDet()).extracting(ProcurementHnrDocumtDetRequest::pctRetn)
-                .containsExactly(configuredPercentage, configuredPercentage);
-        assertThat(objectMapper.<JsonNode>valueToTree(actual)).isEqualTo(expected);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctRetn)
+                .containsExactly(percentage, percentage);
+        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::mtoRetnItem)
+                .containsExactly(BigDecimal.ZERO, BigDecimal.ZERO);
+        verify(lookupService, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, tax);
     }
 
     @Test
@@ -148,7 +138,7 @@ class ProcurementHnrDocumentMapperTest {
         var document = parsed.documentos().get(0);
         assertThat(document.observacion()).isEmpty();
         assertThat(document.conciliaciones().get(0).distribuciones().get(0).itemDescription()).isEmpty();
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
+        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "EXE"))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
 
         var request = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document);
@@ -171,6 +161,7 @@ class ProcurementHnrDocumentMapperTest {
         var source = conciliacion(BigDecimal.ZERO, items);
         when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
         var lines = map(documentWith(Collections.nCopies(conciliaciones, source))).hnr().hnrDocumtDet();
 
@@ -183,6 +174,7 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::mtoTotItem).containsOnly(BigDecimal.TEN);
         verify(lookupService, times(expectedLines))
                 .resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(lookupService).resolveHnrRetentionRate();
         verifyNoMoreInteractions(lookupService);
     }
 
@@ -198,6 +190,7 @@ class ProcurementHnrDocumentMapperTest {
         when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET")).thenReturn(firstLookup);
         when(lookupService.resolveItemForDistribution("001", "HO", 6123005000L, "RET")).thenReturn(secondLookup);
         when(lookupService.resolveItemForDistribution("001", "HO", 6123006000L, "RET")).thenReturn(fourthLookup);
+        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
         var document = documentWith(List.of(
                 conciliacion(BigDecimal.ZERO, List.of(first, second)),
                 conciliacion(null, List.of(third, fourth))));
@@ -242,9 +235,10 @@ class ProcurementHnrDocumentMapperTest {
             assertThat(line.mtoMndorg()).isEqualTo(source.montoTotal());
             assertThat(line.valUnitMndorg()).isEqualTo(source.montoTotal());
             assertThat(line.mtoRetnItem()).isEqualTo(source.montoIva());
-            assertThat(line.pctRetn()).isNull();
+            assertThat(line.pctRetn()).isEqualTo(INSTITUTIONAL_RATE);
         }
         var order = inOrder(lookupService);
+        order.verify(lookupService).resolveHnrRetentionRate();
         order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
         order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123005000L, "RET");
         order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
@@ -265,6 +259,7 @@ class ProcurementHnrDocumentMapperTest {
         var second = distribution("06123004000", "020002", BigDecimal.TEN, BigDecimal.ZERO, secondPayment);
         when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
         var hnr = map(documentWith(List.of(conciliacion(BigDecimal.ONE, List.of(first, second))))).hnr();
 

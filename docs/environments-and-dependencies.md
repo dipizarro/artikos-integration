@@ -448,6 +448,14 @@ datasources de QA. Las dos capturas son opcionales y se habilitan con
 en el [mismo archivo local](artikos-replay-local.md#paso-2-configurar-modo-local-xml).
 La habilitación de capturas no habilita el procesamiento ni el envío.
 
+Para HNR RET, conceder al usuario del datasource APP acceso de lectura a
+`ASI.GRL_PARMTRS_INST` en QA y verificar un único registro con ambas
+vigencias en `V` y `TSA_HNRR` informado. Las cuentas EXE requieren
+homologaciones vigentes propias. Eliminar de los archivos locales y
+variables de ambiente cualquier override anterior de
+`procurement.mapping.hnr.pct-retn` o `procurement.mapping.hnr.cod-impsto`.
+El guard HNR continúa vigente para cualquier perfil productivo.
+
 Procurement es una dependencia REST de `atk-nomina-batch`.
 
 Flujo:

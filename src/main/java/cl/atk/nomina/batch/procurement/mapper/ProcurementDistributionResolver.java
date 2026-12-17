@@ -44,14 +44,18 @@ public class ProcurementDistributionResolver {
 
     public List<ResolvedDistribution> resolve(String codEmpres, DocumentoContable documento) {
         boolean hnr = familyResolver.resolve(documento) == ProcurementDocumentFamily.HNR;
-        String codSistem = hnr ? properties.getHnr().getCodSistem() : properties.getCodSistem();
+        return resolve(codEmpres, documento, hnr ? ProcurementTaxTypeResolver.resolveHnr(documento.montoIva()) : null);
+    }
+
+    List<ResolvedDistribution> resolve(String codEmpres, DocumentoContable documento, String hnrTax) {
+        String codSistem = hnrTax != null ? properties.getHnr().getCodSistem() : properties.getCodSistem();
         List<ResolvedDistribution> resolved = new ArrayList<>();
         if (documento.conciliaciones() != null) {
             for (Conciliacion conciliacion : documento.conciliaciones()) {
                 if (conciliacion.distribuciones() != null) {
                     for (DistribucionContable distribucion : conciliacion.distribuciones()) {
                         Long codCuenta = requiredAccount(distribucion.codCuentaContable());
-                        String codImpsto = hnr ? properties.getHnr().getCodImpsto()
+                        String codImpsto = hnrTax != null ? hnrTax
                                 : taxTypeResolver.resolve(conciliacion.tipoMonto(), distribucion.montoNeto());
                         ProcurementItemLookupResult lookup = lookupService.resolveItemForDistribution(
                                 codEmpres, codSistem, codCuenta, codImpsto);

@@ -97,7 +97,7 @@ class ProcurementDiagnosticRoutesTest {
                     .findFirst().orElseThrow();
             assertThat(json.readTree(Files.readString(metadata)).path("outcome").asText()).isEqualTo("PREVIEW");
         }
-        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, index == 0 ? "EXE" : "RET");
         verifyNoInteractions(client);
     }
 

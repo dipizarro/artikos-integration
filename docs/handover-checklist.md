@@ -7,8 +7,8 @@ El handover productivo corresponde a CMP. Para HNR se transfiere el
 [evidencia parcial QA](evidence/procurement-hnr-local-e2e.md) y la
 [matriz de pendientes](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr).
 La aprobación funcional, la certificación remota y la liberación HNR
-permanecen pendientes. Mantener el guard y retirar la configuración
-temporal de retención antes de habilitar producción.
+permanecen pendientes. Mantener el guard y verificar la tasa institucional
+y las homologaciones EXE en ASI QA.
 
 ## 1. Propósito
 

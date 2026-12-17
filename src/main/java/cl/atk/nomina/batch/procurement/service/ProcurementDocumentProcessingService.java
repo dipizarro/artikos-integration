@@ -5,6 +5,8 @@ import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.SimulatedDocumentoContable;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
+import cl.atk.nomina.batch.procurement.lookup.HnrRetentionRate;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.service.DocumentProcessingService;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import cl.atk.nomina.batch.shared.util.StringSanitizer;
@@ -25,18 +27,22 @@ public class ProcurementDocumentProcessingService implements DocumentProcessingS
     private static final int DOCUMENT_ERROR_MESSAGE_MAX_LENGTH = 300;
 
     private final ProcurementIntegrationService integrationService;
+    private final ProcurementMappingLookupService lookupService;
 
-    public ProcurementDocumentProcessingService(ProcurementIntegrationService integrationService) {
+    public ProcurementDocumentProcessingService(
+            ProcurementIntegrationService integrationService, ProcurementMappingLookupService lookupService) {
         this.integrationService = integrationService;
+        this.lookupService = lookupService;
     }
 
     @Override
     public List<ResultadoDocumento> processDocuments(ArtikosProfileType profile, Nomina nomina) {
         List<ResultadoDocumento> resultados = new ArrayList<>();
         Long numeroNomina = nomina.cabecera() == null ? null : nomina.cabecera().numeroNomina();
+        var institutionalRate = new HnrRetentionRate(lookupService);
         for (DocumentoContable documento : nomina.documentos()) {
             try {
-                resultados.add(integrationService.processDocument(profile, nomina, documento));
+                resultados.add(integrationService.processDocument(profile, nomina, documento, institutionalRate));
             } catch (ArtikosIntegrationException exception) {
                 LOGGER.warn("Procurement document processing failed, continuing with next document profile={} "
                                 + "numeroNomina={} secuencia={} idDocumento={} numeroDocumento={} errorType={} "

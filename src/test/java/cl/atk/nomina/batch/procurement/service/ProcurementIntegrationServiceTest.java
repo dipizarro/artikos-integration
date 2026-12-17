@@ -22,10 +22,16 @@ import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
+import java.math.BigDecimal;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
 class ProcurementIntegrationServiceTest {
+
+    private final Supplier<BigDecimal> institutionalRate = () -> {
+        throw new AssertionError("CMP should not request an HNR rate");
+    };
 
     private final NominaXmlParserService parser = new NominaXmlParserService(
             new ClassPathResource("samples/ZSVIDA_Nom15960.xml"));
@@ -39,14 +45,14 @@ class ProcurementIntegrationServiceTest {
         ProcurementDocumentRequest request = new ProcurementDocumentRequest("CMP", null, null);
         ProcurementDocumentPostResult postResult = new ProcurementDocumentPostResult(
                 true, 0, "OK", null, "CMP-1", "{}");
-        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento, institutionalRate)).thenReturn(request);
         when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
                 procurementClient,
                 new ProcurementResultMapper(new ProcurementDuplicateDetector()))
-                .processDocument(ArtikosProfileType.VIDA, nomina, documento);
+                .processDocument(ArtikosProfileType.VIDA, nomina, documento, institutionalRate);
 
         assertThat(result.status()).isEqualTo("OK");
         verify(procurementClient).postDocument(request, captureContext(nomina, documento));
@@ -61,14 +67,14 @@ class ProcurementIntegrationServiceTest {
         ProcurementDocumentRequest request = new ProcurementDocumentRequest("CMP", null, null);
         ProcurementDocumentPostResult postResult = new ProcurementDocumentPostResult(
                 false, -1, "Rechazado", "Regla funcional", null, "{}");
-        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento, institutionalRate)).thenReturn(request);
         when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
                 procurementClient,
                 new ProcurementResultMapper(new ProcurementDuplicateDetector()))
-                .processDocument(ArtikosProfileType.VIDA, nomina, documento);
+                .processDocument(ArtikosProfileType.VIDA, nomina, documento, institutionalRate);
 
         assertThat(result.status()).isEqualTo("NOK");
         assertThat(result.message()).isEqualTo("Regla funcional");
@@ -88,14 +94,14 @@ class ProcurementIntegrationServiceTest {
                 "El registro que intenta crear ya existe en la base de datos",
                 null,
                 "{}");
-        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento, institutionalRate)).thenReturn(request);
         when(procurementClient.postDocument(request, captureContext(nomina, documento))).thenReturn(postResult);
 
         ResultadoDocumento result = new ProcurementIntegrationService(
                 documentMapper,
                 procurementClient,
                 new ProcurementResultMapper(new ProcurementDuplicateDetector()))
-                .processDocument(ArtikosProfileType.VIDA, nomina, documento);
+                .processDocument(ArtikosProfileType.VIDA, nomina, documento, institutionalRate);
 
         assertThat(result.status()).isEqualTo("OK");
         assertThat(result.message()).isEqualTo("Documento ya existia en Procurement/ASI");
@@ -106,7 +112,7 @@ class ProcurementIntegrationServiceTest {
         Nomina nomina = parser.parseSampleFile();
         DocumentoContable documento = nomina.documentos().get(0);
         ProcurementDocumentMapper documentMapper = mock(ProcurementDocumentMapper.class);
-        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento))
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento, institutionalRate))
                 .thenThrow(new ProcurementMappingException("campo requerido"));
         ProcurementClient procurementClient = mock(ProcurementClient.class);
 
@@ -115,7 +121,7 @@ class ProcurementIntegrationServiceTest {
                 procurementClient,
                 new ProcurementResultMapper(new ProcurementDuplicateDetector()));
 
-        assertThatThrownBy(() -> service.processDocument(ArtikosProfileType.VIDA, nomina, documento))
+        assertThatThrownBy(() -> service.processDocument(ArtikosProfileType.VIDA, nomina, documento, institutionalRate))
                 .isInstanceOf(ArtikosIntegrationException.class)
                 .satisfies(exception -> assertThat(((ArtikosIntegrationException) exception).getErrorType())
                         .isEqualTo(IntegrationErrorType.PROCUREMENT_MAPPING_ERROR));
@@ -129,7 +135,7 @@ class ProcurementIntegrationServiceTest {
         ProcurementDocumentMapper documentMapper = mock(ProcurementDocumentMapper.class);
         ProcurementClient procurementClient = mock(ProcurementClient.class);
         ProcurementDocumentRequest request = new ProcurementDocumentRequest("CMP", null, null);
-        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento)).thenReturn(request);
+        when(documentMapper.toDocumentRequest(ArtikosProfileType.VIDA, nomina, documento, institutionalRate)).thenReturn(request);
         when(procurementClient.postDocument(request, captureContext(nomina, documento)))
                 .thenThrow(new ProcurementClientException("timeout"));
 
@@ -138,7 +144,7 @@ class ProcurementIntegrationServiceTest {
                 procurementClient,
                 new ProcurementResultMapper(new ProcurementDuplicateDetector()));
 
-        assertThatThrownBy(() -> service.processDocument(ArtikosProfileType.VIDA, nomina, documento))
+        assertThatThrownBy(() -> service.processDocument(ArtikosProfileType.VIDA, nomina, documento, institutionalRate))
                 .isInstanceOf(ArtikosIntegrationException.class)
                 .satisfies(exception -> assertThat(((ArtikosIntegrationException) exception).getErrorType())
                         .isEqualTo(IntegrationErrorType.PROCUREMENT_TECHNICAL_ERROR));

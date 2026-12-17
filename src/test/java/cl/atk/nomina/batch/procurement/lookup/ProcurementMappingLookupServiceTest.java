@@ -2,19 +2,72 @@ package cl.atk.nomina.batch.procurement.lookup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
+import java.math.BigDecimal;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentMatchers;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class ProcurementMappingLookupServiceTest {
 
     private final GrlMaeItemDetRepository detailRepository = mock(GrlMaeItemDetRepository.class);
     private final GrlMaeItemRepository itemRepository = mock(GrlMaeItemRepository.class);
+    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final ProcurementMappingLookupService service =
-            new ProcurementMappingLookupService(detailRepository, itemRepository);
+            new ProcurementMappingLookupService(detailRepository, itemRepository, jdbcTemplate);
+
+    @ParameterizedTest
+    @CsvSource({
+            "'(15.25, ''V'', ''V'')',",
+            "'(12.00, ''I'', ''V'')', 'no active'",
+            "'(15.25, ''V'', ''V''), (15.25, ''V'', ''V'')', 'multiple active'",
+            "'(NULL, ''V'', ''V'')', 'is null'"
+    })
+    void readsDecimalRateAndRequiresExactlyOneActiveNonNullValue(String rows, String failure) throws SQLException {
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:;MODE=Oracle")) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            jdbc.execute("CREATE SCHEMA ASI");
+            jdbc.execute("""
+                    CREATE TABLE ASI.GRL_PARMTRS_INST (
+                        TSA_HNRR DECIMAL(8, 2), VIG_PRMTRS_INST CHAR(1), A_IND_VIGE CHAR(1))
+                    """);
+            jdbc.execute("INSERT INTO ASI.GRL_PARMTRS_INST VALUES (99, 'V', 'I'), (98, 'I', 'V')");
+            jdbc.execute("INSERT INTO ASI.GRL_PARMTRS_INST VALUES " + rows);
+            var lookup = new ProcurementMappingLookupService(detailRepository, itemRepository, jdbc);
+
+            if (failure == null) {
+                assertThat(lookup.resolveHnrRetentionRate()).isEqualTo(new BigDecimal("15.25"));
+            } else {
+                assertThatThrownBy(lookup::resolveHnrRetentionRate)
+                        .isInstanceOf(ProcurementMappingException.class).hasMessageContaining(failure);
+            }
+        }
+    }
+
+    @Test
+    void reportsConnectivityFailureWithoutExposingDriverDetailsInMappingMessage() {
+        var failure = new CannotGetJdbcConnectionException("driver details");
+        when(jdbcTemplate.query(anyString(), ArgumentMatchers.<RowMapper<BigDecimal>>any()))
+                .thenThrow(failure);
+
+        assertThatThrownBy(service::resolveHnrRetentionRate)
+                .isInstanceOf(ProcurementMappingException.class)
+                .hasMessageContaining("Unable to query ASI")
+                .hasMessageNotContaining("driver details")
+                .hasCause(failure);
+    }
 
     @Test
     void returnsItemMappingWhenDetailAndMasterAreActive() {

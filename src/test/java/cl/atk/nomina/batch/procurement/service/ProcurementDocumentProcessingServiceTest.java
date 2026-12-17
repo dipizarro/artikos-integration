@@ -1,6 +1,8 @@
 package cl.atk.nomina.batch.procurement.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,7 @@ import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.SimulatedDocumentoContable;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
 import cl.atk.nomina.batch.domain.error.IntegrationErrorType;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import java.util.List;
@@ -28,17 +31,18 @@ class ProcurementDocumentProcessingServiceTest {
         DocumentoContable first = nomina.documentos().get(0);
         DocumentoContable second = nomina.documentos().get(1);
         ProcurementIntegrationService integrationService = mock(ProcurementIntegrationService.class);
-        when(integrationService.processDocument(ArtikosProfileType.VIDA, nomina, first))
+        when(integrationService.processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(first), any()))
                 .thenReturn(resultado(first, "OK"));
-        when(integrationService.processDocument(ArtikosProfileType.VIDA, nomina, second))
+        when(integrationService.processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(second), any()))
                 .thenReturn(resultado(second, "NOK"));
 
-        List<ResultadoDocumento> results = new ProcurementDocumentProcessingService(integrationService)
+        List<ResultadoDocumento> results = new ProcurementDocumentProcessingService(
+                integrationService, mock(ProcurementMappingLookupService.class))
                 .processDocuments(ArtikosProfileType.VIDA, nomina);
 
         assertThat(results).extracting(ResultadoDocumento::status).containsExactly("OK", "NOK");
-        verify(integrationService).processDocument(ArtikosProfileType.VIDA, nomina, first);
-        verify(integrationService).processDocument(ArtikosProfileType.VIDA, nomina, second);
+        verify(integrationService).processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(first), any());
+        verify(integrationService).processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(second), any());
     }
 
     @Test
@@ -48,9 +52,9 @@ class ProcurementDocumentProcessingServiceTest {
         DocumentoContable second = nomina.documentos().get(1);
         DocumentoContable third = nomina.documentos().get(2);
         ProcurementIntegrationService integrationService = mock(ProcurementIntegrationService.class);
-        when(integrationService.processDocument(ArtikosProfileType.VIDA, nomina, first))
+        when(integrationService.processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(first), any()))
                 .thenReturn(resultado(first, "OK"));
-        when(integrationService.processDocument(ArtikosProfileType.VIDA, nomina, second))
+        when(integrationService.processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(second), any()))
                 .thenThrow(new ArtikosIntegrationException(
                         IntegrationErrorType.PROCUREMENT_MAPPING_ERROR,
                         ArtikosProfileType.VIDA.name(),
@@ -58,18 +62,19 @@ class ProcurementDocumentProcessingServiceTest {
                         ProcurementIntegrationService.OPERATION,
                         "dato invalido",
                         null));
-        when(integrationService.processDocument(ArtikosProfileType.VIDA, nomina, third))
+        when(integrationService.processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(third), any()))
                 .thenReturn(resultado(third, "OK"));
 
-        List<ResultadoDocumento> results = new ProcurementDocumentProcessingService(integrationService)
+        List<ResultadoDocumento> results = new ProcurementDocumentProcessingService(
+                integrationService, mock(ProcurementMappingLookupService.class))
                 .processDocuments(ArtikosProfileType.VIDA, nomina);
 
         assertThat(results).extracting(ResultadoDocumento::status).containsExactly("OK", "NOK", "OK");
         assertThat(results.get(1).message()).contains("PROCUREMENT_MAPPING_ERROR").contains("dato invalido");
         assertThat(results.get(1).resolvedDocFolio()).isEqualTo(second.idDocumento().toString());
-        verify(integrationService).processDocument(ArtikosProfileType.VIDA, nomina, first);
-        verify(integrationService).processDocument(ArtikosProfileType.VIDA, nomina, second);
-        verify(integrationService).processDocument(ArtikosProfileType.VIDA, nomina, third);
+        verify(integrationService).processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(first), any());
+        verify(integrationService).processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(second), any());
+        verify(integrationService).processDocument(eq(ArtikosProfileType.VIDA), eq(nomina), eq(third), any());
     }
 
     private Nomina nominaWithTwoDocuments() {

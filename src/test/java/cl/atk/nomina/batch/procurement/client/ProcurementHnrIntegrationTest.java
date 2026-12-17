@@ -18,6 +18,7 @@ import cl.atk.nomina.batch.batch.writer.ArtikosNominaResultItemWriter;
 import cl.atk.nomina.batch.config.ArtikosDiagnosticsProperties;
 import cl.atk.nomina.batch.domain.ControlNominaEntity;
 import cl.atk.nomina.batch.domain.ControlNominaStatus;
+import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.ResultadoDocumento;
 import cl.atk.nomina.batch.domain.artikos.ArtikosFetchedNomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosOperationConfig;
@@ -26,7 +27,6 @@ import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.config.ProcurementClientProperties;
 import cl.atk.nomina.batch.procurement.diagnostics.ProcurementPayloadCaptureService;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
-import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
 import cl.atk.nomina.batch.procurement.service.ProcurementDocumentProcessingService;
 import cl.atk.nomina.batch.procurement.service.ProcurementDuplicateDetector;
@@ -45,9 +45,12 @@ import cl.atk.nomina.batch.service.artikos.ArtikosSoapClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.StringReader;
+import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -121,7 +124,8 @@ class ProcurementHnrIntegrationTest {
                 assertThat(line.path("A_IND_VIGE").asText()).isEqualTo("V");
                 assertThat(line.path("PCT_DSCNTO").isNumber()).isTrue();
                 assertThat(line.path("PCT_DSCNTO").decimalValue()).isEqualByComparingTo("0");
-                assertThat(line.path("PCT_RETN").isNull()).isTrue();
+                assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo("0");
+                assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo("ITEM_HNR_EXE");
             }
         }).andRespond(withSuccess("{\"statusCode\":0,\"message\":\"OK\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(ENDPOINT)).andExpect(request -> {
@@ -142,6 +146,8 @@ class ProcurementHnrIntegrationTest {
             assertThat(header.path("MTO_NETO_HNR").asInt()).isEqualTo(294985);
             assertThat(line.path("MTO_RETN_ITEM").isIntegralNumber()).isTrue();
             assertThat(line.path("MTO_RETN_ITEM").asInt()).isZero();
+            assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo("15.25");
+            assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo("ITEM_HNR");
         }).andRespond(withSuccess("{\"statusCode\":42,\"error\":\"Campo pendiente\"}", MediaType.APPLICATION_JSON));
         var flow = new NominaProcessingService(documentProcessing(), null,
                 new NominaResultXmlService(), new ControlNominaCompanyResolver());
@@ -160,7 +166,9 @@ class ProcurementHnrIntegrationTest {
                         + "<DocTipoDoc>885</DocTipoDoc><Monto>8000</Monto><DocEstado>OK</DocEstado>")
                 .contains("<DocFolio>9000422</DocFolio><DocRutProveedor>10000002-8</DocRutProveedor>"
                         + "<DocTipoDoc>886</DocTipoDoc><Monto>294985</Monto><DocEstado>NOK</DocEstado>");
-        verify(setup.lookup, times(3)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup).resolveHnrRetentionRate();
         server.verify();
     }
 
@@ -206,10 +214,8 @@ class ProcurementHnrIntegrationTest {
         assertThat(nomina.documentos()).hasSize(2);
         assertThat(nomina.documentos().get(1).montoNeto()).isEqualByComparingTo("250000");
         if (first == DocumentOutcome.MAPPING_ERROR) {
-            when(setup.lookup.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
-                    .thenThrow(new ProcurementMappingException("ITEM_DET sin homologar"))
-                    .thenReturn(new ProcurementItemLookupResult(
-                            "ITEM_HNR", "UN", "2", "1", "HO", 2026, "RET", "CLP", 6123004000L));
+            when(setup.lookup.resolveItemForDistribution("001", "HO", 6123004000L, "EXE"))
+                    .thenThrow(new ProcurementMappingException("ITEM_DET sin homologar"));
         } else {
             expectPost(9001, first);
         }
@@ -306,8 +312,85 @@ class ProcurementHnrIntegrationTest {
         verify(repository, times(2)).save(any(ControlNominaEntity.class));
         verify(soap, never()).confirmNominaRawXml(any(), any(), any());
         verify(soap, never()).sendNominaResultRawXml(any(), any());
-        verify(setup.lookup, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
         server.verify();
+    }
+
+    @Test
+    void usesOneInstitutionalRatePerPayrollAndRefreshesItForTheNext() throws Exception {
+        var first = setup.parser().parseFromString(setup.hnrWithExtraDistribution()
+                .replaceFirst("<Monto_IVA>0</Monto_IVA>", "<Monto_IVA>500</Monto_IVA>"));
+        var next = setup.parser().parseFromString(sampleXml().replace("<Numero_Nomina>900042</Numero_Nomina>",
+                "<Numero_Nomina>900043</Numero_Nomina>"));
+        when(setup.lookup.resolveHnrRetentionRate()).thenReturn(new BigDecimal("15.25"), new BigDecimal("13.75"));
+        expectWithholdingPost(9001, "ITEM_HNR", "15.25", 2);
+        expectWithholdingPost(9002, "ITEM_HNR", "15.25", 1);
+        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0", 1);
+        expectWithholdingPost(9002, "ITEM_HNR", "13.75", 1);
+        var service = documentProcessing();
+
+        assertThat(service.processDocuments(ArtikosProfileType.VIDA, first)).allMatch(ResultadoDocumento::isOk);
+        verify(setup.lookup).resolveHnrRetentionRate();
+        assertThat(service.processDocuments(ArtikosProfileType.VIDA, next)).allMatch(ResultadoDocumento::isOk);
+
+        verify(setup.lookup, times(2)).resolveHnrRetentionRate();
+        verify(setup.lookup, times(4)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        server.verify();
+    }
+
+    @Test
+    void remembersInstitutionalLookupFailureAndStillSendsTheExemptDocument() throws Exception {
+        var parsed = setup.parser().parseFromString(sampleXml()
+                .replaceFirst("<Monto_IVA>0</Monto_IVA>", "<Monto_IVA>500</Monto_IVA>"));
+        var exempt = setup.parser().parseSampleFile().documentos().get(0);
+        var payroll = new Nomina(parsed.msgCode(), parsed.msgStatus(), parsed.msgFromAddress(), parsed.cabecera(),
+                List.of(parsed.documentos().get(0), parsed.documentos().get(1), exempt));
+        when(setup.lookup.resolveHnrRetentionRate())
+                .thenThrow(new ProcurementMappingException("Unable to query ASI institutional HNR withholding rate (TSA_HNRR)"));
+        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0", 1);
+
+        var results = documentProcessing().processDocuments(ArtikosProfileType.VIDA, payroll);
+
+        assertThat(results).extracting(ResultadoDocumento::status).containsExactly("NOK", "NOK", "OK");
+        assertThat(results.subList(0, 2)).extracting(ResultadoDocumento::message)
+                .allMatch(message -> message.contains("PROCUREMENT_MAPPING_ERROR") && message.contains("TSA_HNRR"));
+        verify(setup.lookup).resolveHnrRetentionRate();
+        verify(setup.lookup, never()).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"<Monto_IVA/>, null", "<Monto_IVA>-1</Monto_IVA>, negative"})
+    void marksUndefinedRetentionAsNokBeforeSendingAndContinues(String source, String reason) throws Exception {
+        var payroll = setup.parser().parseFromString(sampleXml().replaceFirst("<Monto_IVA>0</Monto_IVA>", source));
+        expectWithholdingPost(9002, "ITEM_HNR", "15.25", 1);
+
+        var results = documentProcessing().processDocuments(ArtikosProfileType.VIDA, payroll);
+
+        assertThat(results).extracting(ResultadoDocumento::status).containsExactly("NOK", "OK");
+        assertThat(results.get(0).message()).contains("PROCUREMENT_MAPPING_ERROR", "Monto_IVA is " + reason);
+        verify(setup.lookup, never()).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        verify(setup.lookup).resolveHnrRetentionRate();
+        server.verify();
+    }
+
+    private String sampleXml() throws IOException {
+        return new ClassPathResource(HnrQaTestSetup.HNR_SAMPLE).getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private void expectWithholdingPost(int folio, String item, String rate, int lineCount) {
+        server.expect(requestTo(ENDPOINT)).andExpect(method(HttpMethod.POST)).andExpect(request -> {
+            var hnr = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes()).path("HNR");
+            assertThat(hnr.path("HNR_DOCUMT").path("NUM_DOCHON").asInt()).isEqualTo(folio);
+            var lines = hnr.path("HNR_DOCUMT_DET");
+            assertThat(lines).hasSize(lineCount).allSatisfy(line -> {
+                assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo(item);
+                assertThat(line.path("PCT_RETN").isNumber()).isTrue();
+                assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo(rate);
+            });
+        }).andRespond(DocumentOutcome.SUCCESS.response);
     }
 
     private void expectPost(int folio, DocumentOutcome outcome) {
@@ -381,6 +464,6 @@ class ProcurementHnrIntegrationTest {
         properties.setBaseUrl(BASE_URL);
         var client = new ProcurementClient(properties, json, builder.build(), mock(ProcurementPayloadCaptureService.class));
         return new ProcurementDocumentProcessingService(new ProcurementIntegrationService(
-                setup.mapper(), client, new ProcurementResultMapper(new ProcurementDuplicateDetector())));
+                setup.mapper(), client, new ProcurementResultMapper(new ProcurementDuplicateDetector())), setup.lookup);
     }
 }

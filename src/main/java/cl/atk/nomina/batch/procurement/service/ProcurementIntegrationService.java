@@ -15,6 +15,8 @@ import cl.atk.nomina.batch.procurement.mapper.ProcurementDocumentMapper;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementResultMapper;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
 import cl.atk.nomina.batch.shared.logging.LoggingContext;
+import java.math.BigDecimal;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,7 +44,8 @@ public class ProcurementIntegrationService {
     public ResultadoDocumento processDocument(
             ArtikosProfileType profile,
             Nomina nomina,
-            DocumentoContable documento) {
+            DocumentoContable documento,
+            Supplier<BigDecimal> institutionalRate) {
         Long numeroNomina = nomina.cabecera() == null ? null : nomina.cabecera().numeroNomina();
         long startedAt = System.nanoTime();
         LoggingContext.putOperation(OPERATION);
@@ -55,7 +58,7 @@ public class ProcurementIntegrationService {
                     documento.idDocumento(),
                     documento.numeroDocumento(),
                     documento.rutProveedor());
-            ProcurementDocumentRequest request = documentMapper.toDocumentRequest(profile, nomina, documento);
+            ProcurementDocumentRequest request = documentMapper.toDocumentRequest(profile, nomina, documento, institutionalRate);
             ProcurementDocumentPostResult postResult = procurementClient.postDocument(
                     request, new ProcurementCaptureContext(numeroNomina, documento.idDocumento()));
             boolean duplicate = resultMapper.isDuplicate(postResult);

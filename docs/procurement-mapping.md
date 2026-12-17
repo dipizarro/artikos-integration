@@ -204,31 +204,39 @@ El cliente no loguea el JSON completo en `INFO`. Request y response completos qu
 
 ## Mapping HNR (Issues #42 y #33)
 
-Para los tipos 885 y 886 se confirma funcionalmente el lookup `HO` + `RET`,
-incluso si la boleta no tiene retencion monetaria. Configuracion independiente:
+Para los tipos 885 y 886 el sistema HNR conserva `HO` como valor por defecto:
 
 ```properties
 procurement.mapping.hnr.cod-sistem=HO
-procurement.mapping.hnr.cod-impsto=RET
 ```
 
-Overrides por entorno: `PROCUREMENT_MAPPING_HNR_COD_SISTEM`,
-`PROCUREMENT_MAPPING_HNR_COD_IMPSTO`. Procurement exige `PCT_RETN`, pero
-Artikos actualmente no entrega el porcentaje. Solo para las pruebas de
-fábrica de #34 se admite `procurement.mapping.hnr.pct-retn`. El adaptador
-transmite el valor configurado en cada línea de 885 y 886, sin derivarlo
-de los montos ni recalcular retenciones. Si la propiedad está ausente,
-`PCT_RETN` queda en `null` y no existe un valor por defecto.
+El override del sistema es `PROCUREMENT_MAPPING_HNR_COD_SISTEM`. La
+definición aprobada en #32 usa `Documento.Monto_IVA` de la cabecera
+(`DocumentoContable.montoIva`) para seleccionar el impuesto y porcentaje
+comunes a todas las distribuciones del documento.
 
-La plantilla local muestra `12.25` como valor temporal de prueba. No es
-una definición funcional aprobada. Se mantienen las restricciones de
-ejecución del guard HNR. Retirar la propiedad y su uso temporal antes de
-habilitar HNR en producción. La solución definitiva sigue pendiente en #32.
+| `Documento.Monto_IVA` | Filtro `ITEM_DET.COD_IMPSTO` | `HNR_DOCUMT_DET.PCT_RETN` |
+|---|---|---|
+| Positivo | `RET` | `ASI.GRL_PARMTRS_INST.TSA_HNRR` como decimal |
+| Cero | `EXE` | `0`, sin leer la tasa |
+| Nulo o negativo | Sin homologación para el documento | Error controlado de mapping, sin POST. Pendiente de definición funcional. |
+
+El primer documento RET que requiere la tasa la consulta por el datasource
+APP. Se exige exactamente una fila con las dos vigencias `V` y tasa
+informada. Se conserva el valor o el fallo de consulta durante esa nómina
+y se resuelve de nuevo en la siguiente. Si falta la tasa, existen varias
+filas, la tasa es nula o falla la consulta, cada RET afectado queda NOK
+antes del POST. Los EXE no dependen de esa consulta. Preview y envío
+individual resuelven la tasa por solicitud cuando corresponde.
+
+Se retiraron `procurement.mapping.hnr.pct-retn` y
+`procurement.mapping.hnr.cod-impsto`. El guard HNR sigue activo. Los
+montos Artikos se conservan, incluidos los de retención por distribución.
 
 `ProcurementDistributionResolver` clasifica la familia con
 `ArtikosDocumentFamilyResolver` y conserva un unico recorrido y un unico
-`ProcurementMappingLookupService` sobre `GRL_MAE_ITEM_DET`. HNR toma sistema e
-impuesto de su configuracion; CMP conserva su sistema existente y
+`ProcurementMappingLookupService` sobre `GRL_MAE_ITEM_DET`. HNR toma el
+sistema de la configuración y el impuesto de la regla documental. CMP conserva su sistema existente y
 `ProcurementTaxTypeResolver` (IVA/EXE). `ResolvedDistribution` no cambia.
 
 En #34 se confirmó que el catálogo de `ArtikosDocumentTypeMapper` homologa
@@ -301,6 +309,7 @@ La persistencia reportada en QA valida los casos ejecutados.
 | `GRL_NUM_PERIODO` | `ITEM_DET.numPeriodo`. | — | Implementado |
 | `GRL_COD_ITEM` | `ITEM_DET.grlCodItem`. | — | Implementado |
 | `COD_SISTEM` | Sistema de la fila ITEM_DET, consultada con el filtro HNR. | Filtro `HO` si no se sobreescribe. | Confirmado |
+| `ITEM_DET.COD_IMPSTO` (filtro de lookup) | `RET` o `EXE` por `Documento.Monto_IVA`. La fila homologada aporta `GRL_COD_ITEM` y sus demás campos al JSON. | La rama HNR del JSON carece de una propiedad `COD_IMPSTO`. | Confirmado; disponibilidad EXE por cuenta en QA pendiente |
 | `GRL2_COD_EMPRES` | Empresa del maestro de centro de costo por homologar. | `null` | Pendiente |
 | `GRL2_NUM_PERIODO` | Período del maestro de centro de costo por homologar. | `null` | Pendiente |
 | `COD_CCOSTO` | `Cod_CentroCosto` → `DistribucionContable.codCentroCosto` como texto. | `null` si falta o está en blanco. | Implementado |
@@ -319,7 +328,7 @@ La persistencia reportada en QA valida los casos ejecutados.
 | `VAL_TIP_CAMBIO` | `procurement.mapping.val-tip-cambio`; se transmite sin convertir montos. | `1` | Confirmado |
 | `PCT_DSCNTO` | `procurement.mapping.pct-dscnto`; se transmite sin calcular descuentos. | `0` | Confirmado |
 | `MTO_TOT_ITEM` | `Distribucion.Monto_Total` → `distribucion.montoTotal`, directo. | Conserva nulos y ceros. | Implementado; semántica #32 |
-| `PCT_RETN` | Decimal de `procurement.mapping.hnr.pct-retn` en cada línea. El XML actual carece del porcentaje. | `null` si falta la propiedad. | Provisional; origen y regla definitivos #32 |
+| `PCT_RETN` | Tasa institucional decimal `TSA_HNRR` para RET y `0` para EXE. Se transmite en cada línea. | La falta o ambigüedad de tasa impide el POST RET. | Confirmado para retención positiva o cero |
 | `MTO_RETN_ITEM` | `Distribucion.Monto_IVA` → `distribucion.montoIva`, directo. | Conserva nulos y ceros. | Implementado; semántica #32 |
 | `A_IND_VIGE` | Constante de vigencia. | `V` | Confirmado |
 
@@ -358,7 +367,8 @@ Ejemplos sinteticos generados por el mapper y verificados en pruebas:
 | Frente | Decisión o evidencia pendiente |
 |---|---|
 | [#32 — Mapping funcional HNR](https://github.com/dipizarro/artikos-integration/issues/32) | Confirmar semántica y origen de bruto, líquido y retención de cabecera y línea, reglas de cantidad/distribución, diferencias 885/886 y suficiencia del parser/dominio. Validar `VAL_UNIT_MNDORG`, `MTO_MNDORG` y `MTO_NETO_HNR` sin derivar importes. |
-| [#32 — Porcentaje de retención](https://github.com/dipizarro/artikos-integration/issues/32) | Confirmar fuente, aplicabilidad y precisión funcional de `PCT_RETN`. Retirar la propiedad temporal antes de habilitar producción. |
+| [#32 — Casos de retención sin definición](https://github.com/dipizarro/artikos-integration/issues/32) | Definir el tratamiento de `Documento.Monto_IVA` nulo o negativo. El Adapter los marca NOK de mapping sin POST mientras se confirma la regla. |
+| #32 — Homologaciones HNR EXE | Confirmar en ASI QA el permiso de lectura de parámetros institucionales y las homologaciones vigentes `HO/EXE` por empresa y cuenta (o sistema HNR configurado). |
 | #34 — Contrato y maestros ASI | Confirmar cuenta y tipo de cabecera, claves `CON_*` y `GRL2_*`, y aceptación de nulos de cabecera ante diferencias entre líneas. La prueba parcial QA no cubre todos estos casos. |
 | #34 — Artikos remoto | Confirmar `Tipo_ERP` de origen y si `DocTipoDoc` debe informar 885/886 o BHE; aprobar el significado bruto/líquido de `Monto` y validar aceptación de NOMFACTRES remoto con el flujo autorizado. |
 | #35 / #27 — Aprobación y liberación | Completar las definiciones y la validación QA/remota, registrar regresión CMP, acordar con Procurement el riesgo de folios concurrentes y obtener aprobación funcional y operativa. |

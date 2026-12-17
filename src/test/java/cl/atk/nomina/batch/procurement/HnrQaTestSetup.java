@@ -22,6 +22,7 @@ import cl.atk.nomina.batch.procurement.mapper.ProcurementMappingValidator;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementUsoIvaMapper;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
@@ -43,6 +44,9 @@ public class HnrQaTestSetup {
     }
 
     public void stubHnrLookup() {
+        when(lookup.resolveHnrRetentionRate()).thenReturn(new BigDecimal("15.25"));
+        when(lookup.resolveItemForDistribution("001", "HO", 6123004000L, "EXE")).thenReturn(
+                new ProcurementItemLookupResult("ITEM_HNR_EXE", "UN", "2", "1", "HO", 2026, "EXE", "CLP", 6123004000L));
         when(lookup.resolveItemForDistribution("001", "HO", 6123004000L, "RET")).thenReturn(
                 new ProcurementItemLookupResult("ITEM_HNR", "UN", "2", "1", "HO", 2026, "RET", "CLP", 6123004000L));
     }
@@ -55,7 +59,8 @@ public class HnrQaTestSetup {
         var distribution = new ProcurementDistributionResolver(properties, new ProcurementTaxTypeResolver(), lookup, family);
         var typeMapper = new ArtikosDocumentTypeMapper();
         var glossMapper = new ProcurementDocumentGlossMapper();
-        var hnrMapper = new ProcurementHnrDocumentMapper(family, typeMapper, glossMapper, company, date, distribution, properties);
+        var hnrMapper = new ProcurementHnrDocumentMapper(
+                family, typeMapper, glossMapper, company, date, distribution, properties, lookup);
         return new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(), date,
                 typeMapper, glossMapper, company, new ProcurementUsoIvaMapper(), distribution, family, guard, hnrMapper);
     }

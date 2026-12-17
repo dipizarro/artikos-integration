@@ -4,7 +4,8 @@
 
 - [x] As-built preliminar y regresión CMP/HNR sobre la base del Adapter.
 - [x] Persistencia y visibilidad en ASI QA reportadas para los casos de fábrica.
-- [ ] Cerrar el mapping funcional #32 y retirar el porcentaje temporal de retención.
+- [x] Implementar la tasa institucional de #32 para RET y la rama EXE. Se retiró el porcentaje temporal.
+- [ ] Completar el mapping funcional #32 y verificar disponibilidad de la tasa y homologaciones EXE en ASI QA.
 - [ ] Confirmar maestros, concurrencia de folios y aceptación de NOMFACTRES con Artikos QA.
 - [ ] Obtener aprobación funcional y operativa y definir la habilitación del guard para la liberación.
 

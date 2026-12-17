@@ -11,11 +11,15 @@ import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtDetRutRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrDocumtRequest;
 import cl.atk.nomina.batch.procurement.dto.ProcurementHnrRequest;
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
+import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver.ResolvedDistribution;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,6 +34,7 @@ public class ProcurementHnrDocumentMapper {
     private final ProcurementDateMapper dateMapper;
     private final ProcurementDistributionResolver distributionResolver;
     private final ProcurementMappingProperties properties;
+    private final ProcurementMappingLookupService lookupService;
 
     public ProcurementHnrDocumentMapper(
             ArtikosDocumentFamilyResolver familyResolver,
@@ -38,7 +43,8 @@ public class ProcurementHnrDocumentMapper {
             ArtikosCompanyMapper companyMapper,
             ProcurementDateMapper dateMapper,
             ProcurementDistributionResolver distributionResolver,
-            ProcurementMappingProperties properties) {
+            ProcurementMappingProperties properties,
+            ProcurementMappingLookupService lookupService) {
         this.familyResolver = familyResolver;
         this.documentTypeMapper = documentTypeMapper;
         this.glossMapper = glossMapper;
@@ -46,10 +52,20 @@ public class ProcurementHnrDocumentMapper {
         this.dateMapper = dateMapper;
         this.distributionResolver = distributionResolver;
         this.properties = properties;
+        this.lookupService = lookupService;
     }
 
     public ProcurementDocumentRequest toHnrDocumentRequest(
             ArtikosProfileType profile, Nomina nomina, DocumentoContable documento) {
+        return toHnrDocumentRequest(profile, nomina, documento, this::resolveInstitutionalRate);
+    }
+
+    BigDecimal resolveInstitutionalRate() {
+        return lookupService.resolveHnrRetentionRate();
+    }
+
+    ProcurementDocumentRequest toHnrDocumentRequest(
+            ArtikosProfileType profile, Nomina nomina, DocumentoContable documento, Supplier<BigDecimal> institutionalRate) {
         if (familyResolver.resolve(documento) != ProcurementDocumentFamily.HNR) {
             throw new ProcurementMappingException("DocumentoContable must belong to the HNR family");
         }
@@ -60,7 +76,9 @@ public class ProcurementHnrDocumentMapper {
         Long numRut = supplierRut(documento.rutProveedor());
         Long numDochon = documentNumber(documento.numeroDocumento());
         String fechaEmision = dateMapper.toProcurementDate(documento.fechaEmision());
-        List<ResolvedDistribution> distributions = distributionResolver.resolve(codEmpres, documento);
+        String codImpsto = ProcurementTaxTypeResolver.resolveHnr(documento.montoIva());
+        BigDecimal pctRetn = "RET".equals(codImpsto) ? institutionalRate.get() : BigDecimal.ZERO;
+        List<ResolvedDistribution> distributions = distributionResolver.resolve(codEmpres, documento, codImpsto);
 
         ProcurementHnrDocumtRequest header = new ProcurementHnrDocumtRequest(
                 documentType,
@@ -85,7 +103,7 @@ public class ProcurementHnrDocumentMapper {
 
         List<ProcurementHnrDocumtDetRequest> details = new ArrayList<>();
         for (int index = 0; index < distributions.size(); index++) {
-            details.add(toDetail(index + 1, codEmpres, fechaEmision, lineGloss, distributions.get(index)));
+            details.add(toDetail(index + 1, codEmpres, fechaEmision, lineGloss, pctRetn, distributions.get(index)));
         }
         return new ProcurementDocumentRequest(
                 ProcurementDocumentFamily.HNR.name(), null,
@@ -94,7 +112,8 @@ public class ProcurementHnrDocumentMapper {
     }
 
     private ProcurementHnrDocumtDetRequest toDetail(
-            int line, String codEmpres, String fechaEmision, String lineGloss, ResolvedDistribution source) {
+            int line, String codEmpres, String fechaEmision, String lineGloss, BigDecimal pctRetn,
+            ResolvedDistribution source) {
         var distribution = source.distribucion();
         var lookup = source.lookup();
         return new ProcurementHnrDocumtDetRequest(
@@ -121,7 +140,7 @@ public class ProcurementHnrDocumentMapper {
                 properties.getValTipCambio(),
                 properties.getPctDscnto(),
                 distribution.montoTotal(),
-                properties.getHnr().getPctRetn(),
+                pctRetn,
                 distribution.montoIva(),
                 ACTIVE);
     }

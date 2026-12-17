@@ -73,13 +73,13 @@ alias o proxy. Esta verificación es operacional. El perfil Spring y el guard
 no identifican el entorno de las conexiones. Si algún destino no está
 confirmado, posponer la prueba real.
 
-Si se quiere revisar payloads de Procurement, habilitar la configuracion de debug que corresponda al entorno local:
-
-```properties
-procurement.debug.save-request=true
-procurement.debug.save-response=true
-procurement.debug.output-path=<LOCAL_DEBUG_PATH>
-```
+Antes del replay HNR, comprobar mediante las
+[consultas de solo lectura](sql-queries.md#tasa-institucional-y-homologaciones-hnr-en-asi-qa)
+que las cuentas de cada distribución tienen la homologación RET o EXE que
+corresponde al `Monto_IVA` de su documento. Para RET, comprobar también
+el permiso APP y la tasa vigente. Retirar de la configuración local las
+claves antiguas de porcentaje temporal e impuesto fijo HNR. Para
+evidencia JSON, activar la captura opcional del paso siguiente.
 
 No versionar rutas locales privadas ni payloads con datos reales si no estan sanitizados.
 

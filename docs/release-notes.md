@@ -7,9 +7,11 @@
   con CMP, NOMFACTRES local y captura opcional Procurement y Artikos.
 - Persistencia y visibilidad ASI QA reportadas. Las correcciones de folio
   y precisión decimal de Procurement están integradas en `main`.
-- Pendientes de liberación: [definiciones funcionales y operativas](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr),
-  retiro de `PCT_RETN` temporal, revisión de concurrencia y certificación
-  remota Artikos. El guard HNR sigue activo.
+- La regla aprobada de #32 usa tasa institucional para RET y cero para EXE.
+  Se retiraron las propiedades temporales de retención e impuesto fijo.
+- Continúan las [definiciones funcionales y operativas pendientes](procurement-mapping.md#definiciones-pendientes-para-liberar-hnr),
+  la verificación de homologaciones EXE en QA, la revisión de concurrencia
+  y la certificación remota Artikos. El guard HNR sigue activo.
 
 La revisión documental #35 deja abiertos #32, #34, #35 y la épica #27.
 El historial de release CMP continúa debajo.

@@ -1,5 +1,6 @@
 package cl.atk.nomina.batch.procurement.lookup;
 
+import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
 import java.math.BigDecimal;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,15 @@ public class ProcurementTaxTypeResolver {
             return "IVA";
         }
         return "EXE";
+    }
+
+    public static String resolveHnr(BigDecimal montoIva) {
+        if (montoIva == null || montoIva.signum() < 0) {
+            throw new ProcurementMappingException(
+                    "HNR Documento.Monto_IVA is %s; withholding treatment is undefined"
+                            .formatted(montoIva == null ? "null" : "negative"));
+        }
+        return montoIva.signum() > 0 ? "RET" : "EXE";
     }
 
     private String normalize(String value) {

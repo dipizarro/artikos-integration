@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -65,11 +66,19 @@ public class ProcurementDocumentMapper {
             ArtikosProfileType profile,
             Nomina nomina,
             DocumentoContable documento) {
+        return toDocumentRequest(profile, nomina, documento, () -> hnrMapper.resolveInstitutionalRate());
+    }
+
+    public ProcurementDocumentRequest toDocumentRequest(
+            ArtikosProfileType profile,
+            Nomina nomina,
+            DocumentoContable documento,
+            Supplier<BigDecimal> institutionalRate) {
         return switch (familyResolver.resolve(documento)) {
             case CMP -> toCmpDocumentRequest(profile, nomina, documento);
             case HNR -> {
                 hnrTestGuard.requireTestEnvironment();
-                yield hnrMapper.toHnrDocumentRequest(profile, nomina, documento);
+                yield hnrMapper.toHnrDocumentRequest(profile, nomina, documento, institutionalRate);
             }
         };
     }

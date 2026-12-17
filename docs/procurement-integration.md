@@ -119,7 +119,9 @@ y el guard valida el entorno antes del lookup. La raíz tiene
 `HNR_DOCUMT_DET` (una línea por distribución) y
 `HNR_DOCUMT_DET_RUT` (un objeto con `HNR_NUM_RUT`, `NUM_RUT` numéricos y
 `A_IND_VIGE=V`). El lookup compartido consulta `GRL_MAE_ITEM_DET` y
-valida maestro vigente en `GRL_MAE_ITEM`; HNR usa `HO` y `RET` por defecto.
+valida maestro vigente en `GRL_MAE_ITEM`. HNR usa `HO` por defecto, con
+filtro RET para retención positiva y EXE para cero. `PCT_RETN` contiene la
+tasa institucional para RET y cero para EXE.
 Consultar la [matriz y ejemplos por campo](procurement-mapping.md#mapping-hnr-issues-42-y-33)
 y la [verificación ASI de solo lectura](sql-queries.md#persistencia-hnr-en-asi-qa).
 
@@ -132,7 +134,7 @@ identifica código integrado y no acredita un despliegue productivo.
 | Issue en Procurement | Corrección |
 |---|---|
 | [#1 — Folio interno HNR](https://github.com/dipizarro/procurement-main/issues/1) | Usa `COALESCE(MAX(NUM_FOL_DOCUMT), 0)` por empresa y período y suma 1 antes de persistir. Los nulos dejan de impedir la asignación. El Adapter envía `NUM_DOCHON`, y Procurement genera `NUM_FOL_DOCUMT`. El esquema de lectura y suma admite una carrera si hay altas simultáneas en la misma empresa y período. |
-| [#2 — Precisión de `PCT_RETN`](https://github.com/dipizarro/procurement-main/issues/2) | La entidad y su validación usan `BigDecimal` en lugar de `BigInteger`. Conserva la fracción del número JSON. El porcentaje del Adapter sigue siendo una configuración temporal de pruebas. |
+| [#2 — Precisión de `PCT_RETN`](https://github.com/dipizarro/procurement-main/issues/2) | La entidad y su validación usan `BigDecimal` en lugar de `BigInteger`. Conserva la fracción del número JSON. El Adapter obtiene la tasa RET desde ASI conforme a #32. |
 
 ## Response esperado
 

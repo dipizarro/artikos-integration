@@ -114,8 +114,10 @@ Pendiente:
 ### Deuda de liberación HNR
 
 - Resolver [#32](https://github.com/dipizarro/artikos-integration/issues/32)
-  con los responsables funcionales. Confirmar montos, distribución y origen
-  de la retención, y retirar la propiedad temporal `procurement.mapping.hnr.pct-retn`.
+  con los responsables funcionales. La tasa RET y la regla EXE aprobadas
+  están implementadas. Quedan pendientes los montos nulos o negativos y
+  la semántica de importes y distribución. Confirmar permisos de tasa y
+  homologaciones EXE en ASI QA.
 - Completar pruebas de maestros y casos nulos y certificar Artikos remoto.
   Quedan abiertos el tipo HNR y el significado de `Monto` en NOMFACTRES.
   Mantener el guard hasta la aprobación del flujo.

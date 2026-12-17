@@ -2,6 +2,52 @@
 
 Las consultas de esta guía son de solo lectura.
 
+## Tasa institucional y homologaciones HNR en ASI QA
+
+Ejecutar con el usuario APP autorizado en QA. Si una nómina contiene
+documentos RET, esta consulta debe devolver exactamente una fila con
+`TSA_HNRR` informado. La tasa se lee como decimal.
+
+```sql
+SELECT TSA_HNRR
+FROM ASI.GRL_PARMTRS_INST
+WHERE VIG_PRMTRS_INST = 'V'
+  AND A_IND_VIGE = 'V';
+```
+
+Para cada combinación de empresa y cuenta de distribución, usar
+`:impuesto = 'EXE'` cuando el monto de retención de cabecera es cero,
+o `'RET'` cuando es positivo. Usar el sistema HNR configurado
+(`HO` por defecto). Debe quedar una única fila de detalle y
+`MAESTRO_VIGENTE = 'SI'`.
+
+```sql
+SELECT d.NUM_PERIODO, d.GRL_COD_ITEM, d.COD_MONEDA, d.COD_IMPSTO,
+       CASE WHEN EXISTS (
+           SELECT 1
+           FROM ASI.GRL_MAE_ITEM m
+           WHERE TRIM(m.COD_EMPRES) = TRIM(d.COD_EMPRES)
+             AND m.NUM_PERIODO = d.NUM_PERIODO
+             AND TRIM(m.GRL_COD_ITEM) = TRIM(d.GRL_COD_ITEM)
+             AND TRIM(m.A_IND_VIGE) = 'V'
+       ) THEN 'SI' ELSE 'NO' END AS MAESTRO_VIGENTE
+FROM ASI.GRL_MAE_ITEM_DET d
+WHERE TRIM(d.COD_EMPRES) = :empresa
+  AND d.COD_CUENTA = :cuenta
+  AND TRIM(d.COD_SISTEM) = :sistema
+  AND TRIM(d.COD_IMPSTO) = :impuesto
+  AND TRIM(d.A_IND_VIGE) = 'V'
+  AND d.NUM_PERIODO = (
+      SELECT MAX(g.NUM_PERIODO)
+      FROM ASI.GRL_MAE_ITEM_DET g
+      WHERE TRIM(g.COD_EMPRES) = :empresa
+        AND g.COD_CUENTA = :cuenta
+        AND TRIM(g.COD_SISTEM) = :sistema
+        AND TRIM(g.COD_IMPSTO) = :impuesto
+        AND TRIM(g.A_IND_VIGE) = 'V'
+  );
+```
+
 ## Persistencia HNR en ASI QA
 
 Consultar con permisos de lectura en el esquema de QA usado por Procurement.

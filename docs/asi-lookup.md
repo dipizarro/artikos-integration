@@ -32,7 +32,7 @@ lookup por empresa y distribución.
 | `COD_EMPRES` | `Nomina.cabecera.msgTo`, resuelto por `ArtikosCompanyMapper` | Filtra la empresa ASI antes de homologar la cuenta. |
 | `COD_CUENTA` | `DistribucionContable.codCuentaContable` | Cuenta contable de la linea Artikos. |
 | `COD_SISTEM` | Configuración de la familia | CMP `procurement.mapping.cod-sistem`, default `CM`. HNR `procurement.mapping.hnr.cod-sistem`, default `HO`. |
-| `COD_IMPSTO` | Regla CMP o configuración HNR | CMP `IVA` si `Monto_Neto > 0` y `EXE` en el resto. HNR `procurement.mapping.hnr.cod-impsto`, default `RET` aun si no hay retención monetaria. |
+| `COD_IMPSTO` | Regla de la familia | CMP conserva preferencias por `Tipo_Monto` y su fallback sobre `Monto_Neto`. HNR usa `RET` si `Documento.Monto_IVA > 0` y `EXE` si es cero. |
 | `A_IND_VIGE` | Constante | Solo registros vigentes `V`. |
 | `NUM_PERIODO` | `MAX(NUM_PERIODO)` en ASI | Se usa el periodo mas alto disponible para la misma empresa/cuenta/sistema/impuesto/vigencia. |
 
@@ -77,12 +77,17 @@ El detalle encontrado entrega `NUM_PERIODO`, `COD_MONEDA`, `COD_CONTBL`, `COD_TI
 
 ## Regla COD_IMPSTO
 
-Regla implementada para CMP:
+En CMP, los valores `AFECTO/AFECTA` o `EXENTO/EXENTA` de `Tipo_Monto`
+tienen prioridad. Para los demás valores se usa:
 
 - `Monto_Neto > 0` -> `IVA`
 - `Monto_Neto <= 0` o nulo -> `EXE`
 
-Esta regla queda pendiente de validacion final con negocio. Si negocio confirma que debe depender de `Monto_IVA` o de otra combinacion de montos, debe ajustarse el componente `ProcurementTaxTypeResolver`.
+En HNR, todas las distribuciones de un documento comparten el impuesto.
+Cada cuenta EXE requiere una fila vigente del detalle con el sistema HNR
+y un maestro vigente en el último período aplicable. Un detalle RET
+existente no satisface la búsqueda EXE. Consultar
+[verificación de tasa y homologaciones HNR](sql-queries.md#tasa-institucional-y-homologaciones-hnr-en-asi-qa).
 
 ## Validaciones
 

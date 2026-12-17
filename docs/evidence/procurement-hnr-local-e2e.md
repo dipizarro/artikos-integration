@@ -19,13 +19,9 @@ temporal y exigió informar `HNR_DOCUMT_DET_RUT`. Se confirmó un único objeto
 por documento, con el RUT numérico del proveedor en ambos campos y vigencia
 `V`, siguiendo el criterio de CMP.
 
-Artikos actualmente no informa el porcentaje obligatorio `PCT_RETN`.
-Para las pruebas de fábrica autorizadas, la plantilla local documenta
-`procurement.mapping.hnr.pct-retn=12.25` como ajuste opcional y temporal.
-Ese valor no es una definición funcional aprobada. Sin activarlo, los
-payloads conservan `PCT_RETN: null`. El guard mantiene el bloqueo fuera de los
-entornos de prueba autorizados. Retirar la propiedad y su uso temporal antes
-de habilitar HNR en producción. La solución definitiva sigue pendiente en #32.
+Las pruebas de fábrica anteriores usaron un porcentaje temporal. La regla
+aprobada en #32 lo sustituye por la tasa institucional decimal para RET
+y cero para EXE. El guard de pruebas sigue activo.
 
 | Escenario | Resultado a comprobar |
 |---|---|
@@ -65,7 +61,7 @@ un POST o la respuesta de preview por sí solos no acreditan persistencia.
 | Glosa de cabecera HNR | 885 y 886 componen la glosa con `BHE`, número y proveedor, aun con `Observacion` vacía. El límite es de 40 caracteres en cabecera y 30 en línea. |
 | Tipo de cambio HNR | Todas las líneas informan `VAL_TIP_CAMBIO` desde `procurement.mapping.val-tip-cambio`, con valor por defecto `1`. Las pruebas verifican también un valor configurado sin alterar los importes. |
 | Vigencia y descuento HNR | 885 y 886 informan `A_IND_VIGE=V` en cabecera y en cada línea. Cada línea transmite `procurement.mapping.pct-dscnto`, con valor por defecto `0`. Las pruebas cubren un valor configurado y comprueban que los importes se conservan. |
-| Porcentaje temporal de retención HNR | Con configuración explícita, todas las líneas de 885 y 886 transmiten el valor. Sin configuración, los snapshots mantienen `null`. Los demás campos del JSON, incluidos los importes, permanecen idénticos. |
+| Retención institucional HNR | Los fixtures RET transmiten `15.25` como tasa simulada, incluso en múltiples líneas con importes de retención diferentes o nulos. EXE transmite `0` y usa su propio ítem homologado. |
 | Análisis RUT HNR | 885 y 886 informan un objeto `HNR_DOCUMT_DET_RUT` por documento, también con múltiples líneas. `HNR_NUM_RUT` y `NUM_RUT` coinciden con el RUT numérico de cabecera y `A_IND_VIGE` es `V`. |
 | Fecha de comprobante HNR | 885 y 886 informan `HNR_DOCUMT.FEC_COMPRB` a partir de `Cabecera.Fecha_Nomina`, con la misma normalización que CMP. La prueba multidistribución y los snapshots verifican el valor y las demás fechas del payload. |
 | HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
@@ -88,6 +84,25 @@ En la revisión preliminar de #35 se ejecutó `mvn -B clean verify` con Java
 0 fallos, 0 errores y 0 omitidas**, `BUILD SUCCESS` y JAR generado.
 El build usó la configuración versionada y servicios simulados.
 
+### Regresión de la regla de retención de #32
+
+`mvn -B clean verify` con Java 17 sobre la implementación aprobó **324
+pruebas**, incluidas las regresiones CMP y HNR, y generó el JAR. La
+consulta se ejercitó contra H2 con datos sintéticos para verificar la
+precisión decimal, las dos vigencias y la exigencia de una fila única con
+tasa informada. Se simuló un error de conectividad. Las pruebas batch con
+HTTP simulado cubren una nómina mixta, retención en múltiples líneas,
+reutilización de la tasa o de su fallo, y un cambio de tasa entre nóminas.
+Los documentos con retención nula o negativa quedan NOK y carecen de POST.
+Los documentos EXE se procesan sin consultar la tasa, incluso cuando
+esa consulta falla para los RET de la misma nómina.
+
+Los snapshots HNR cambian únicamente en `PCT_RETN`. Las pruebas también
+comprueban que el ítem del payload proviene del lookup con el impuesto
+resuelto. La disponibilidad real de la tasa, los permisos APP y las
+homologaciones HNR EXE por cuenta en ASI QA quedan pendientes de
+verificación. Ver [consultas de solo lectura](../sql-queries.md#tasa-institucional-y-homologaciones-hnr-en-asi-qa).
+
 Se contrastó el [commit de Procurement en main](https://github.com/dipizarro/procurement-main/commit/0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809):
 [#1](https://github.com/dipizarro/procurement-main/issues/1) corrige la
 generación de folio ante nulos y [#2](https://github.com/dipizarro/procurement-main/issues/2)
@@ -109,7 +124,9 @@ de #32, la certificación remota de #34 y el cierre formal de #35 y de la
 - [ ] Confirmar cabecera, detalles y duplicidad con consultas ASI QA.
 - [x] Verificar el NOMFACTRES local con datos sintéticos y conservar un ejemplo sanitizado.
 - [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
-- [ ] Resolver en #32 el origen definitivo de `PCT_RETN` y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`. La generación local no demuestra aceptación remota.
+- [x] Implementar el origen aprobado de `PCT_RETN` para retención positiva y cero.
+- [ ] Verificar la tasa institucional y la homologación EXE en ASI QA.
+- [ ] Resolver en #32 la retención nula o negativa y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`.
 
 ## Fecha de comprobante HNR
 

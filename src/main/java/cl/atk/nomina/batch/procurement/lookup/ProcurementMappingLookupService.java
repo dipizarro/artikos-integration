@@ -1,10 +1,13 @@
 package cl.atk.nomina.batch.procurement.lookup;
 
 import cl.atk.nomina.batch.procurement.exception.ProcurementMappingException;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,12 +19,41 @@ public class ProcurementMappingLookupService {
 
     private final GrlMaeItemDetRepository detailRepository;
     private final GrlMaeItemRepository itemRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public ProcurementMappingLookupService(
             GrlMaeItemDetRepository detailRepository,
-            GrlMaeItemRepository itemRepository) {
+            GrlMaeItemRepository itemRepository,
+            JdbcTemplate jdbcTemplate) {
         this.detailRepository = detailRepository;
         this.itemRepository = itemRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public BigDecimal resolveHnrRetentionRate() {
+        List<BigDecimal> rates;
+        try {
+            rates = jdbcTemplate.query("""
+                    SELECT TSA_HNRR
+                    FROM ASI.GRL_PARMTRS_INST
+                    WHERE VIG_PRMTRS_INST = 'V'
+                      AND A_IND_VIGE = 'V'
+                    """, (row, index) -> row.getBigDecimal("TSA_HNRR"));
+        } catch (DataAccessException exception) {
+            throw new ProcurementMappingException(
+                    "Unable to query ASI institutional HNR withholding rate (TSA_HNRR)", exception);
+        }
+        if (rates.isEmpty()) {
+            throw new ProcurementMappingException("ASI has no active institutional HNR withholding parameter (TSA_HNRR)");
+        }
+        if (rates.size() > 1) {
+            throw new ProcurementMappingException("ASI has multiple active institutional HNR withholding parameters (TSA_HNRR)");
+        }
+        BigDecimal rate = rates.get(0);
+        if (rate == null) {
+            throw new ProcurementMappingException("Active ASI institutional HNR withholding rate (TSA_HNRR) is null");
+        }
+        return rate;
     }
 
     @Transactional(readOnly = true)

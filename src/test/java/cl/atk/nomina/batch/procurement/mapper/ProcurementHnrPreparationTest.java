@@ -15,13 +15,13 @@ import cl.atk.nomina.batch.procurement.HnrQaTestSetup;
 import cl.atk.nomina.batch.procurement.client.ProcurementClient;
 import cl.atk.nomina.batch.procurement.config.ProcurementMappingProperties;
 import cl.atk.nomina.batch.procurement.domain.ProcurementDocumentFamily;
+import cl.atk.nomina.batch.procurement.lookup.HnrRetentionRate;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementItemLookupResult;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.procurement.service.ProcurementIntegrationService;
 import cl.atk.nomina.batch.service.NominaXmlParserService;
 import cl.atk.nomina.batch.shared.exception.ArtikosIntegrationException;
-import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -83,10 +83,8 @@ class ProcurementHnrPreparationTest {
     void bindsIndependentHnrPropertiesAndPreservesCmpDefaults() {
         var defaults = new ProcurementMappingProperties();
         assertThat(defaults.getHnr().getCodSistem()).isEqualTo("HO");
-        assertThat(defaults.getHnr().getCodImpsto()).isEqualTo("RET");
         var configured = configuredProperties();
         assertThat(configured.getHnr().getCodSistem()).isEqualTo("HX");
-        assertThat(configured.getHnr().getCodImpsto()).isEqualTo("RX");
         assertThat(configured.getCodSistem()).isEqualTo("CM");
         assertThat(configured.getDocumentType()).isEqualTo("CMP");
         assertThat(configured.getPctIva()).isEqualByComparingTo("19");
@@ -94,14 +92,14 @@ class ProcurementHnrPreparationTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
-    void resolvesHoRetEvenWithoutMonetaryRetentionAndPreservesSourceAssociation(int index) {
-        verifyHnrLookup(index, new ProcurementMappingProperties(), "HO", "RET");
+    void resolvesTaxFromDocumentRetentionAndPreservesSourceAssociation(int index) {
+        verifyHnrLookup(index, new ProcurementMappingProperties(), "HO", index == 0 ? "EXE" : "RET");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
-    void usesOverriddenHnrLookupCodes(int index) {
-        verifyHnrLookup(index, configuredProperties(), "HX", "RX");
+    void usesOverriddenHnrSystemWithoutChangingTaxRule(int index) {
+        verifyHnrLookup(index, configuredProperties(), "HX", index == 0 ? "EXE" : "RET");
     }
 
     private void verifyHnrLookup(int index, ProcurementMappingProperties properties, String system, String tax) {
@@ -137,7 +135,6 @@ class ProcurementHnrPreparationTest {
         var lookup = mock(ProcurementMappingLookupService.class);
         var taxResolver = mock(ProcurementTaxTypeResolver.class);
         var properties = new ProcurementMappingProperties();
-        properties.getHnr().setPctRetn(new BigDecimal("12.25"));
         var familyResolver = new ArtikosDocumentFamilyResolver();
         var dateMapper = new ProcurementDateMapper();
         var typeMapper = new ArtikosDocumentTypeMapper();
@@ -145,7 +142,7 @@ class ProcurementHnrPreparationTest {
         var companyMapper = new ArtikosCompanyMapper();
         var distributionResolver = new ProcurementDistributionResolver(properties, taxResolver, lookup, familyResolver);
         var hnrMapper = new ProcurementHnrDocumentMapper(
-                familyResolver, typeMapper, glossMapper, companyMapper, dateMapper, distributionResolver, properties);
+                familyResolver, typeMapper, glossMapper, companyMapper, dateMapper, distributionResolver, properties, lookup);
         var mapper = new ProcurementDocumentMapper(properties, new ProcurementMappingValidator(),
                 dateMapper, typeMapper, glossMapper, companyMapper, new ProcurementUsoIvaMapper(),
                 distributionResolver, familyResolver, setup.guard, hnrMapper);
@@ -154,7 +151,7 @@ class ProcurementHnrPreparationTest {
         var service = new ProcurementIntegrationService(mapper, client, resultMapper);
 
         assertThatThrownBy(() -> service.processDocument(ArtikosProfileType.VIDA, nomina,
-                nomina.documentos().get(index)))
+                nomina.documentos().get(index), new HnrRetentionRate(lookup)))
                 .isInstanceOfSatisfying(ArtikosIntegrationException.class, error -> {
                     assertThat(error.getErrorType()).isEqualTo(IntegrationErrorType.PROCUREMENT_MAPPING_ERROR);
                     assertThat(error.getExternalMessage()).contains("require local/qa profiles");
@@ -165,8 +162,7 @@ class ProcurementHnrPreparationTest {
 
     private ProcurementMappingProperties configuredProperties() {
         return new Binder(new MapConfigurationPropertySource(Map.of(
-                "procurement.mapping.hnr.cod-sistem", "HX",
-                "procurement.mapping.hnr.cod-impsto", "RX")))
+                "procurement.mapping.hnr.cod-sistem", "HX")))
                 .bind("procurement.mapping", Bindable.of(ProcurementMappingProperties.class)).get();
     }
 }
