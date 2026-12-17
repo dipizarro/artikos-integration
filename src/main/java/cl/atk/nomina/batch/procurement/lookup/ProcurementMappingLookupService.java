@@ -56,7 +56,8 @@ public class ProcurementMappingLookupService {
         return rate;
     }
 
-    @Transactional(readOnly = true)
+    // Mapping validation failures are handled as document results by the batch processor.
+    @Transactional(readOnly = true, noRollbackFor = ProcurementMappingException.class)
     public ProcurementItemLookupResult resolveItemForDistribution(
             String codEmpres,
             String codSistem,
