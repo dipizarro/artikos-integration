@@ -2,7 +2,6 @@ package cl.atk.nomina.batch.procurement.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -30,10 +29,11 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 
 class ProcurementHnrDocumentMapperTest {
@@ -96,34 +96,14 @@ class ProcurementHnrDocumentMapperTest {
         assertThat(detail.valUnitMndorg()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoMndorg()).isEqualTo(BigDecimal.valueOf(total));
         assertThat(detail.mtoTotItem()).isEqualTo(BigDecimal.valueOf(total));
-        assertThat(detail.mtoRetnItem()).isEqualTo(BigDecimal.ZERO);
+        assertThat(document.conciliaciones().get(0).distribuciones().get(0).montoIva()).isEqualTo(BigDecimal.ZERO);
+        assertThat(detail.mtoRetnItem()).isEqualTo(header.mtoRetnHnr());
         assertThat(detail.pctRetn()).isEqualTo(retention == 0 ? BigDecimal.ZERO : INSTITUTIONAL_RATE);
         verify(lookupService, times(retention == 0 ? 0 : 1)).resolveHnrRetentionRate();
         verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, tax);
         verifyNoMoreInteractions(lookupService);
         verifyNoInteractions(taxTypeResolver);
         checkExample(type, request);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"0, EXE, 0", "1, RET, 15.25"})
-    void appliesDocumentWithholdingToAllDistributions(int index, String tax, BigDecimal percentage) throws IOException {
-        var source = new ClassPathResource("samples/hnr-synthetic-v2.xml");
-        var xml = source.getContentAsString(StandardCharsets.UTF_8)
-                .replaceAll("(?s)(<Distribucion>.*?</Distribucion>)", "$1$1");
-        var parsed = new NominaXmlParserService(source).parseFromString(xml);
-        var document = parsed.documentos().get(index);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, tax))
-                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
-        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
-
-        var lines = mapper.toHnrDocumentRequest(ArtikosProfileType.VIDA, parsed, document).hnr().hnrDocumtDet();
-
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctRetn)
-                .containsExactly(percentage, percentage);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::mtoRetnItem)
-                .containsExactly(BigDecimal.ZERO, BigDecimal.ZERO);
-        verify(lookupService, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, tax);
     }
 
     @Test
@@ -150,122 +130,82 @@ class ProcurementHnrDocumentMapperTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"2, 1, 2", "1, 3, 3"})
-    void emitsOneLineWithSharedConfigurationForEveryDistribution(int conciliaciones, int distributions, int expectedLines) {
-        var configuredRate = new BigDecimal("7.1250");
-        var configuredDiscount = new BigDecimal("12.50");
-        properties.setValTipCambio(configuredRate);
-        properties.setPctDscnto(configuredDiscount);
-        var account = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO);
-        List<DistribucionContable> items = Collections.nCopies(distributions, account);
-        var source = conciliacion(BigDecimal.ZERO, items);
+    @NullSource
+    @ValueSource(strings = {"0", "35.1234"})
+    void mapsOneDistributionAcrossReconciliationsAndPreservesAmounts(String sourceTotal) {
+        var exchangeRate = new BigDecimal("7.1250");
+        var discount = new BigDecimal("12.50");
+        properties.setValTipCambio(exchangeRate);
+        properties.setPctDscnto(discount);
+        var total = sourceTotal == null ? null : new BigDecimal(sourceTotal);
+        var distribution = distribution("06123004000", "020001", total, new BigDecimal("3.2100"), "02154424000");
         when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
-                .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
+                .thenReturn(item("ITEM_A", 2026, "1", 6123004000L));
         when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
-        var lines = map(documentWith(Collections.nCopies(conciliaciones, source))).hnr().hnrDocumtDet();
+        var hnr = map(documentWith(List.of(
+                conciliacion(BigDecimal.ONE, List.of()),
+                conciliacion(null, List.of(distribution))))).hnr();
 
-        assertThat(lines).hasSize(expectedLines);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon)
-                .containsExactlyElementsOf(IntStream.rangeClosed(1, expectedLines).boxed().toList());
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::valTipCambio).containsOnly(configuredRate);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctDscnto).containsOnly(configuredDiscount);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::aIndVige).containsOnly("V");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::mtoTotItem).containsOnly(BigDecimal.TEN);
-        verify(lookupService, times(expectedLines))
-                .resolveItemForDistribution("001", "HO", 6123004000L, "RET");
-        verify(lookupService).resolveHnrRetentionRate();
-        verifyNoMoreInteractions(lookupService);
-    }
-
-    @Test
-    void preservesOrderAndDistinctSourceAmountsAcrossTwoConciliacionesWithTwoDistributions() throws IOException {
-        var first = distribution("06123004000", "020001", new BigDecimal("35.1234"), new BigDecimal("3.2100"), "02154424000");
-        var second = distribution("06123005000", "020002", BigDecimal.ZERO, null, "02154424000");
-        var third = distribution("06123004000", "020001", null, BigDecimal.ZERO, "02154424000");
-        var fourth = distribution("06123006000", "020004", new BigDecimal("11.25"), new BigDecimal("1.50"), "02154424000");
-        var firstLookup = item("ITEM_A", 2026, "1", 6123004000L);
-        var secondLookup = item("ITEM_B", 2027, "2", 6123005000L);
-        var fourthLookup = item("ITEM_D", 2026, "1", 6123006000L);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET")).thenReturn(firstLookup);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123005000L, "RET")).thenReturn(secondLookup);
-        when(lookupService.resolveItemForDistribution("001", "HO", 6123006000L, "RET")).thenReturn(fourthLookup);
-        when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
-        var document = documentWith(List.of(
-                conciliacion(BigDecimal.ZERO, List.of(first, second)),
-                conciliacion(null, List.of(third, fourth))));
-
-        var request = map(document);
-        var header = request.hnr().hnrDocumt();
-        var lines = request.hnr().hnrDocumtDet();
-
+        var header = hnr.hnrDocumt();
         assertThat(header.fecComprb()).isEqualTo("2026-11-26");
         assertThat(header.mtoTotlHnr()).isEqualTo(new BigDecimal("17.009"));
         assertThat(header.mtoRetnHnr()).isEqualTo(new BigDecimal("42.100"));
         assertThat(header.mtoNetoHnr()).isNull();
-        assertThat(request.hnr().hnrDocumtDetRut())
-                .isEqualTo(new ProcurementHnrDocumtDetRutRequest(10000003L, 10000003L, "V"));
-        assertThat(header.numPeriodo()).isNull();
-        assertThat(header.codContbl()).isNull();
+        assertThat(header.numPeriodo()).isEqualTo(2026);
+        assertThat(header.codContbl()).isEqualTo("1");
         assertThat(header.codCuenta()).isEqualTo("02154424000");
-        assertThat(header.glsDocumt()).isEqualTo("BHE/9003 PROVEEDOR SINTETICO");
-        assertThat(header.aIndVige()).isEqualTo("V");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numLinDochon).containsExactly(1, 2, 3, 4);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::glsLinea)
-                .containsOnly("BHE/9003 PROVEEDOR SINTETICO");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::valTipCambio).containsOnly(BigDecimal.ONE);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::pctDscnto).containsOnly(BigDecimal.ZERO);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::aIndVige).containsOnly("V");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
-                .containsExactly("06123004000", "06123005000", "06123004000", "06123006000");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codCcosto)
-                .containsExactly("020001", "020002", "020001", "020004");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::grlCodItem)
-                .containsExactly("ITEM_A", "ITEM_B", "ITEM_A", "ITEM_D");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::grlNumPeriodo)
-                .containsExactly(2026, 2027, 2026, 2026);
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::codContbl).containsExactly("1", "2", "1", "1");
-        assertThat(lines).extracting(ProcurementHnrDocumtDetRequest::numCantdd)
-                .containsExactly(BigDecimal.ZERO, BigDecimal.ZERO, null, null);
-        var sources = List.of(first, second, third, fourth);
-        for (int i = 0; i < sources.size(); i++) {
-            var source = sources.get(i);
-            var line = lines.get(i);
-            assertThat(line.mtoTotItem()).isEqualTo(source.montoTotal());
-            assertThat(line.mtoMndorg()).isEqualTo(source.montoTotal());
-            assertThat(line.valUnitMndorg()).isEqualTo(source.montoTotal());
-            assertThat(line.mtoRetnItem()).isEqualTo(source.montoIva());
+        assertThat(hnr.hnrDocumtDetRut())
+                .isEqualTo(new ProcurementHnrDocumtDetRutRequest(10000003L, 10000003L, "V"));
+        assertThat(hnr.hnrDocumtDet()).singleElement().satisfies(line -> {
+            assertThat(line.numLinDochon()).isEqualTo(1);
+            assertThat(line.glsLinea()).isEqualTo("BHE/9003 PROVEEDOR SINTETICO");
+            assertThat(line.valTipCambio()).isEqualTo(exchangeRate);
+            assertThat(line.pctDscnto()).isEqualTo(discount);
+            assertThat(line.aIndVige()).isEqualTo("V");
+            assertThat(line.codCuenta()).isEqualTo("06123004000");
+            assertThat(line.codCcosto()).isEqualTo("020001");
+            assertThat(line.grlCodItem()).isEqualTo("ITEM_A");
+            assertThat(line.grlNumPeriodo()).isEqualTo(2026);
+            assertThat(line.numCantdd()).isNull();
+            assertThat(line.mtoTotItem()).isEqualTo(total);
+            assertThat(line.mtoMndorg()).isEqualTo(total);
+            assertThat(line.valUnitMndorg()).isEqualTo(total);
+            assertThat(line.mtoRetnItem()).isEqualTo(header.mtoRetnHnr());
             assertThat(line.pctRetn()).isEqualTo(INSTITUTIONAL_RATE);
-        }
-        var order = inOrder(lookupService);
-        order.verify(lookupService).resolveHnrRetentionRate();
-        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
-        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123005000L, "RET");
-        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
-        order.verify(lookupService).resolveItemForDistribution("001", "HO", 6123006000L, "RET");
+        });
+        verify(lookupService).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(lookupService).resolveHnrRetentionRate();
         verifyNoMoreInteractions(lookupService);
-        checkExample("multidistribucion", request);
     }
 
     @ParameterizedTest
-    @CsvSource({
-            "02154424000, 02154424001",
-            "02154424000,",
-            "02154424000, ' '",
-            "'', ''"
-    })
-    void leavesHeaderAccountNullWhenPaymentAccountsDifferOrAreMissing(String firstPayment, String secondPayment) {
-        var first = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO, firstPayment);
-        var second = distribution("06123004000", "020002", BigDecimal.TEN, BigDecimal.ZERO, secondPayment);
+    @CsvSource({"0, 0, 0", "2, 0, 0", "2, 1, 2", "1, 3, 3"})
+    void rejectsInvalidDistributionCountBeforeAsiLookups(int reconciliations, int distributions, int count) {
+        var distribution = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO, null);
+        var source = conciliacion(BigDecimal.ZERO, Collections.nCopies(distributions, distribution));
+        var document = documentWith(Collections.nCopies(reconciliations, source));
+
+        assertThatThrownBy(() -> map(document))
+                .isInstanceOf(ProcurementMappingException.class)
+                .hasMessage("HNR document must contain exactly one accounting distribution (found %d)", count);
+        verifyNoInteractions(lookupService, taxTypeResolver);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void leavesHeaderAccountNullWhenPaymentAccountIsMissing(String paymentAccount) {
+        var distribution = distribution("06123004000", "020001", BigDecimal.TEN, BigDecimal.ZERO, paymentAccount);
         when(lookupService.resolveItemForDistribution("001", "HO", 6123004000L, "RET"))
                 .thenReturn(item("ITEM_HNR", 2026, "1", 6123004000L));
         when(lookupService.resolveHnrRetentionRate()).thenReturn(INSTITUTIONAL_RATE);
 
-        var hnr = map(documentWith(List.of(conciliacion(BigDecimal.ONE, List.of(first, second))))).hnr();
+        var hnr = map(documentWith(List.of(conciliacion(BigDecimal.ONE, List.of(distribution))))).hnr();
 
         assertThat(hnr.hnrDocumt().codCuenta()).isNull();
-        assertThat(hnr.hnrDocumtDet()).extracting(ProcurementHnrDocumtDetRequest::codCuenta)
-                .containsExactly("06123004000", "06123004000");
+        assertThat(hnr.hnrDocumtDet()).singleElement()
+                .extracting(ProcurementHnrDocumtDetRequest::codCuenta).isEqualTo("06123004000");
     }
 
     @Test
@@ -288,10 +228,6 @@ class ProcurementHnrDocumentMapperTest {
 
     private ProcurementItemLookupResult item(String code, int period, String ledger, long account) {
         return new ProcurementItemLookupResult(code, "UN", "2", ledger, "HO", period, "RET", "CLP", account);
-    }
-
-    private DistribucionContable distribution(String account, String costCenter, BigDecimal total, BigDecimal retention) {
-        return distribution(account, costCenter, total, retention, null);
     }
 
     private DistribucionContable distribution(

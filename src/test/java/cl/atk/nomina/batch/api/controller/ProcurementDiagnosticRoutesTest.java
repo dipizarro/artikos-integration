@@ -1,7 +1,6 @@
 package cl.atk.nomina.batch.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -85,7 +84,8 @@ class ProcurementDiagnosticRoutesTest {
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.NUM_DOCHON").value(folio))
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.MTO_NETO_HNR").value(total))
                 .andExpect(jsonPath("$.HNR.HNR_DOCUMT.MTO_RETN_HNR").value(retention))
-                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET[0].MTO_RETN_ITEM").value(0))
+                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET.length()").value(1))
+                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET[0].MTO_RETN_ITEM").value(retention))
                 .andReturn().getResponse();
         try (var paths = Files.walk(captures)) {
             var files = paths.filter(Files::isRegularFile).toList();
@@ -101,17 +101,15 @@ class ProcurementDiagnosticRoutesTest {
         verifyNoInteractions(client);
     }
 
-    @Test
-    void previewsEveryDistributionInOrderFromRawXml() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/preview", "/test"})
+    void rejectsHnrWithExtraDistributionFromRawXml(String route) throws Exception {
         setup.configureLocalReplay();
-        setup.stubHnrLookup();
 
-        request(mvc, "/preview", "VIDA", 0, setup.hnrWithExtraDistribution())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET.length()").value(2))
-                .andExpect(jsonPath("$.HNR.HNR_DOCUMT_DET[*].NUM_LIN_DOCHON")
-                        .value(contains(1, 2)));
-        verifyNoInteractions(client);
+        request(mvc, route, "VIDA", 0, setup.hnrWithExtraDistribution())
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("exactly one accounting distribution (found 2)")));
+        verifyNoInteractions(setup.lookup, client);
     }
 
     @Test

@@ -83,7 +83,8 @@ tienen prioridad. Para los demás valores se usa:
 - `Monto_Neto > 0` -> `IVA`
 - `Monto_Neto <= 0` o nulo -> `EXE`
 
-En HNR, todas las distribuciones de un documento comparten el impuesto.
+En HNR, el importe de retención de cabecera determina el impuesto para la
+única distribución admitida por documento.
 Cada cuenta EXE requiere una fila vigente del detalle con el sistema HNR
 y un maestro vigente en el último período aplicable. Un detalle RET
 existente no satisface la búsqueda EXE. Consultar

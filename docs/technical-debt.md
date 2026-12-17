@@ -115,9 +115,10 @@ Pendiente:
 
 - Resolver [#32](https://github.com/dipizarro/artikos-integration/issues/32)
   con los responsables funcionales. La tasa RET y la regla EXE aprobadas
-  están implementadas. Quedan pendientes los montos nulos o negativos y
-  la semántica de importes y distribución. Confirmar permisos de tasa y
-  homologaciones EXE en ASI QA.
+  están implementadas, junto con el traspaso de la retención de cabecera
+  al detalle y la exigencia de una distribución. Quedan pendientes los
+  montos de retención nulos o negativos y la semántica de bruto y líquido.
+  Confirmar el importe de detalle y las homologaciones EXE en ASI QA.
 - Completar pruebas de maestros y casos nulos y certificar Artikos remoto.
   Quedan abiertos el tipo HNR y el significado de `Monto` en NOMFACTRES.
   Mantener el guard hasta la aprobación del flujo.

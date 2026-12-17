@@ -304,6 +304,7 @@ El XML consolidado HNR comparte el generador CMP. Conserva `Id_Documento`, el RU
 - `USO_IVA` admite `U`, `R`, `N`; vacío usa `U`.
 - Por distribución se consulta `GRL_MAE_ITEM_DET` con empresa, cuenta, sistema e impuesto. CMP usa `CM` por defecto y conserva su regla IVA/EXE. HNR usa `HO` por defecto y elige RET si `Documento.Monto_IVA` es positivo o EXE si es cero. El servicio selecciona el último período vigente y exige una homologación única.
 - HNR lee `ASI.GRL_PARMTRS_INST.TSA_HNRR` mediante el datasource APP para los documentos RET. Conserva el decimal y el resultado de una única consulta por nómina. EXE informa cero. Los valores de retención nulos o negativos quedan NOK de mapping antes del POST, con definición funcional pendiente.
+- HNR exige exactamente una distribución contable en el total de conciliaciones de cada documento. Cero o múltiples distribuciones dejan el documento NOK de mapping antes de consultar ASI o enviar a Procurement. Para el documento válido, `Documento.Monto_IVA` se copia a `MTO_RETN_HNR` y `MTO_RETN_ITEM` sin recalcular ni prorratear.
 - Se valida `GRL_MAE_ITEM` activo para empresa, período e ítem.
 - La homologación aporta ítem, unidad, tipo de cuenta, contable, sistema, período y moneda.
 - `Quantity` alimenta cantidad. CMP usa 1 si falta; HNR conserva el valor de origen, incluidos cero y nulo. La [matriz HNR](procurement-mapping.md#mapping-hnr-issues-42-y-33) documenta fuentes, defaults y decisiones pendientes.

@@ -98,9 +98,11 @@ WHERE TRIM(cod_tip_documt) = :tipo AND cod_empres = :empresa
 ORDER BY num_lin_dochon, num_rut;
 ```
 
-Comparar cabecera, orden de líneas, retención decimal y análisis RUT con el
-payload. El JSON lleva un objeto de análisis por documento; Procurement lo
-persiste asociado a sus líneas. Para un duplicado reconocido, contrastar la
+Comparar cabecera, línea única, tasa decimal y análisis RUT con el payload.
+Verificar que `MTO_RETN_HNR` y `MTO_RETN_ITEM` coincidan con
+`Documento.Monto_IVA` del XML de origen. El JSON lleva un objeto de análisis
+por documento y Procurement lo persiste asociado a su línea. Para un
+duplicado reconocido, contrastar la
 misma clave antes y después de la repetición autorizada y comprobar que se
 conserva el conjunto original. El código `-20` clasifica el resultado
 funcional, mientras que las consultas comprueban la persistencia.

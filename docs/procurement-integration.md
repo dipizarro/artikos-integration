@@ -116,12 +116,15 @@ Para HNR, `ArtikosDocumentFamilyResolver` clasifica el tipo Artikos 885/886
 y el guard valida el entorno antes del lookup. La raíz tiene
 `COD_TIP_DOCUMT=HNR` y `CMP: null`. La rama `HNR` contiene
 `HNR_DOCUMT` (cabecera con `COD_TIP_DOCUMT=BHE` y `NUM_DOCHON`),
-`HNR_DOCUMT_DET` (una línea por distribución) y
+`HNR_DOCUMT_DET` (una línea desde la única distribución del documento) y
 `HNR_DOCUMT_DET_RUT` (un objeto con `HNR_NUM_RUT`, `NUM_RUT` numéricos y
 `A_IND_VIGE=V`). El lookup compartido consulta `GRL_MAE_ITEM_DET` y
 valida maestro vigente en `GRL_MAE_ITEM`. HNR usa `HO` por defecto, con
 filtro RET para retención positiva y EXE para cero. `PCT_RETN` contiene la
-tasa institucional para RET y cero para EXE.
+tasa institucional para RET y cero para EXE. El importe de retención se copia
+desde `Documento.Monto_IVA` a cabecera y detalle. Si el total de distribuciones
+entre todas las conciliaciones es distinto de uno, el documento queda NOK
+de mapping antes del lookup y del POST.
 Consultar la [matriz y ejemplos por campo](procurement-mapping.md#mapping-hnr-issues-42-y-33)
 y la [verificación ASI de solo lectura](sql-queries.md#persistencia-hnr-en-asi-qa).
 

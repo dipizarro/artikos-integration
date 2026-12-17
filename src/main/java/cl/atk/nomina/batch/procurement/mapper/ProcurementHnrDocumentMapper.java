@@ -1,5 +1,6 @@
 package cl.atk.nomina.batch.procurement.mapper;
 
+import cl.atk.nomina.batch.domain.Conciliacion;
 import cl.atk.nomina.batch.domain.DocumentoContable;
 import cl.atk.nomina.batch.domain.Nomina;
 import cl.atk.nomina.batch.domain.artikos.ArtikosProfileType;
@@ -15,10 +16,8 @@ import cl.atk.nomina.batch.procurement.lookup.ProcurementMappingLookupService;
 import cl.atk.nomina.batch.procurement.lookup.ProcurementTaxTypeResolver;
 import cl.atk.nomina.batch.procurement.mapper.ProcurementDistributionResolver.ResolvedDistribution;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
@@ -69,6 +68,15 @@ public class ProcurementHnrDocumentMapper {
         if (familyResolver.resolve(documento) != ProcurementDocumentFamily.HNR) {
             throw new ProcurementMappingException("DocumentoContable must belong to the HNR family");
         }
+        long distributionCount = documento.conciliaciones() == null ? 0 : documento.conciliaciones().stream()
+                .map(Conciliacion::distribuciones)
+                .filter(Objects::nonNull)
+                .mapToLong(List::size)
+                .sum();
+        if (distributionCount != 1) {
+            throw new ProcurementMappingException(
+                    "HNR document must contain exactly one accounting distribution (found %d)".formatted(distributionCount));
+        }
 
         String documentType = documentTypeMapper.toProcurementHnrDocumentType(documento.tipoDocumento());
         String lineGloss = glossMapper.toLineGloss(documentType, documento);
@@ -76,48 +84,46 @@ public class ProcurementHnrDocumentMapper {
         Long numRut = supplierRut(documento.rutProveedor());
         Long numDochon = documentNumber(documento.numeroDocumento());
         String fechaEmision = dateMapper.toProcurementDate(documento.fechaEmision());
-        String codImpsto = ProcurementTaxTypeResolver.resolveHnr(documento.montoIva());
+        BigDecimal retentionAmount = documento.montoIva();
+        String codImpsto = ProcurementTaxTypeResolver.resolveHnr(retentionAmount);
         BigDecimal pctRetn = "RET".equals(codImpsto) ? institutionalRate.get() : BigDecimal.ZERO;
-        List<ResolvedDistribution> distributions = distributionResolver.resolve(codEmpres, documento, codImpsto);
+        ResolvedDistribution source = distributionResolver.resolve(codEmpres, documento, codImpsto).get(0);
 
         ProcurementHnrDocumtRequest header = new ProcurementHnrDocumtRequest(
                 documentType,
                 codEmpres,
-                commonValue(distributions, source -> source.lookup().numPeriodo()),
+                source.lookup().numPeriodo(),
                 numRut,
                 numDochon,
                 properties.getHnr().getCodSistem(),
-                commonValue(distributions, source -> source.lookup().codContbl()),
+                source.lookup().codContbl(),
                 null, // Header accounting company and period pending confirmation.
                 null,
-                textOrNull(commonValue(distributions, source -> source.distribucion().codCtaPagoProveedor())),
+                textOrNull(source.distribucion().codCtaPagoProveedor()),
                 null, // Header account type pending confirmation.
                 fechaEmision,
                 glossMapper.toDocumentGloss(documentType, documento),
                 documento.montoTotal(),
-                documento.montoIva(),
+                retentionAmount,
                 documento.montoNeto(),
                 ACTIVE,
                 dateMapper.toProcurementDate(nomina.cabecera().fechaNomina()),
                 dateMapper.toProcurementDate(documento.fechaVencimiento()));
 
-        List<ProcurementHnrDocumtDetRequest> details = new ArrayList<>();
-        for (int index = 0; index < distributions.size(); index++) {
-            details.add(toDetail(index + 1, codEmpres, fechaEmision, lineGloss, pctRetn, distributions.get(index)));
-        }
+        var detail = toDetail(codEmpres, fechaEmision, lineGloss, pctRetn, retentionAmount, source);
         return new ProcurementDocumentRequest(
                 ProcurementDocumentFamily.HNR.name(), null,
                 new ProcurementHnrRequest(
-                        header, List.copyOf(details), new ProcurementHnrDocumtDetRutRequest(numRut, numRut, ACTIVE)));
+                        header, List.of(detail), new ProcurementHnrDocumtDetRutRequest(numRut, numRut, ACTIVE)));
     }
 
     private ProcurementHnrDocumtDetRequest toDetail(
-            int line, String codEmpres, String fechaEmision, String lineGloss, BigDecimal pctRetn,
-            ResolvedDistribution source) {
+            String codEmpres, String fechaEmision, String lineGloss, BigDecimal pctRetn,
+            BigDecimal retentionAmount, ResolvedDistribution source) {
         var distribution = source.distribucion();
         var lookup = source.lookup();
         return new ProcurementHnrDocumtDetRequest(
-                line,
+                1,
                 codEmpres,
                 lookup.numPeriodo(),
                 lookup.grlCodItem(),
@@ -141,15 +147,8 @@ public class ProcurementHnrDocumentMapper {
                 properties.getPctDscnto(),
                 distribution.montoTotal(),
                 pctRetn,
-                distribution.montoIva(),
+                retentionAmount,
                 ACTIVE);
-    }
-
-    private <T> T commonValue(
-            List<ResolvedDistribution> distributions, Function<ResolvedDistribution, T> field) {
-        T first = field.apply(distributions.get(0));
-        return distributions.stream().allMatch(source -> Objects.equals(first, field.apply(source)))
-                ? first : null;
     }
 
     private Long supplierRut(String value) {

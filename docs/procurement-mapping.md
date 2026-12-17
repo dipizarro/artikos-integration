@@ -213,7 +213,7 @@ procurement.mapping.hnr.cod-sistem=HO
 El override del sistema es `PROCUREMENT_MAPPING_HNR_COD_SISTEM`. La
 definición aprobada en #32 usa `Documento.Monto_IVA` de la cabecera
 (`DocumentoContable.montoIva`) para seleccionar el impuesto y porcentaje
-comunes a todas las distribuciones del documento.
+de la única distribución admitida por documento.
 
 | `Documento.Monto_IVA` | Filtro `ITEM_DET.COD_IMPSTO` | `HNR_DOCUMT_DET.PCT_RETN` |
 |---|---|---|
@@ -230,8 +230,9 @@ antes del POST. Los EXE no dependen de esa consulta. Preview y envío
 individual resuelven la tasa por solicitud cuando corresponde.
 
 Se retiraron `procurement.mapping.hnr.pct-retn` y
-`procurement.mapping.hnr.cod-impsto`. El guard HNR sigue activo. Los
-montos Artikos se conservan, incluidos los de retención por distribución.
+`procurement.mapping.hnr.cod-impsto`. El guard HNR sigue activo.
+`Documento.Monto_IVA` alimenta directamente `MTO_RETN_HNR` y
+`MTO_RETN_ITEM`, sin cálculo ni prorrateo.
 
 `ProcurementDistributionResolver` clasifica la familia con
 `ArtikosDocumentFamilyResolver` y conserva un unico recorrido y un unico
@@ -253,10 +254,11 @@ y 30 por línea. Ejemplos de glosa HNR
 `BHE/37503 PROVEEDOR EJEMPLO` para 885 y `BHE/4 PROVEEDOR EJEMPLO` para 886.
 
 `ProcurementHnrDocumentMapper.toHnrDocumentRequest` construye un payload por
-documento 885 o 886 para validar el contrato. Cada distribucion genera una
-linea, aunque comparta cuenta y centro de costo con otra. El resolver conserva
-el orden XML de las conciliaciones y distribuciones, y cada linea se asocia con
-su origen y su consulta individual de ITEM_DET.
+documento 885 o 886. Cuenta las distribuciones de todas las conciliaciones
+y exige exactamente una. Con cero o más de una devuelve un error
+controlado de mapping antes de las consultas ASI y del POST. La
+distribución válida genera la línea 1 y conserva su conciliación de origen
+para resolver la cantidad.
 
 Artikos es la fuente de verdad para cantidades e importes. El mapper traspasa
 los valores de origen con su precision, ceros, nulos y diferencias entre
@@ -277,26 +279,26 @@ La persistencia reportada en QA valida los casos ejecutados.
 | `CMP` | Rama ajena a la familia seleccionada. | `null` | Implementado |
 | `HNR` | DTO de la familia con los tres componentes siguientes. | — | Implementado |
 | `HNR.HNR_DOCUMT` | Una cabecera por documento. | — | Implementado |
-| `HNR.HNR_DOCUMT_DET` | Una línea por distribución, con el orden del XML. | — | Confirmado |
-| `HNR.HNR_DOCUMT_DET_RUT` | Un objeto por documento, independiente del número de líneas. | — | Confirmado |
+| `HNR.HNR_DOCUMT_DET` | Una línea por documento, desde su única distribución. | Cero o múltiples distribuciones generan error de mapping. | Confirmado en #32 |
+| `HNR.HNR_DOCUMT_DET_RUT` | Un objeto por documento. | — | Confirmado |
 
 | `HNR_DOCUMT` | Fuente XML / dominio y transformación | Default o condición | Estado |
 |---|---|---|---|
 | `COD_TIP_DOCUMT` | `Tipo_Documento` → `tipoDocumento` → `BHE` para 885 y 886. | — | Confirmado |
 | `COD_EMPRES` | `Cabecera.Msg_To` → `cabecera.msgTo` → empresa homologada. | — | Implementado |
-| `NUM_PERIODO` | `ITEM_DET.numPeriodo`, común a todas las líneas. | `null` si difiere. | Implementado; aceptación del nulo pendiente |
+| `NUM_PERIODO` | `ITEM_DET.numPeriodo` de la única distribución. | — | Implementado |
 | `NUM_RUT` | `Rut_Proveedor` → `rutProveedor` → parte numérica mediante `RutUtils`. | — | Implementado |
 | `NUM_DOCHON` | `Numero_Documento` → `numeroDocumento` → entero. Falta o formato inválido produce error de mapping. | — | Implementado |
 | `COD_SISTEM` | `procurement.mapping.hnr.cod-sistem`. | `HO` | Confirmado |
-| `COD_CONTBL` | `ITEM_DET.codContbl`, común a todas las líneas. | `null` si difiere. | Implementado; aceptación del nulo pendiente |
+| `COD_CONTBL` | `ITEM_DET.codContbl` de la única distribución. | — | Implementado |
 | `CON_COD_EMPRES` | Empresa del plan de la cuenta de pago por homologar. | `null` | Pendiente |
 | `CON_NUM_PERIODO` | Período del plan de la cuenta de pago por homologar. | `null` | Pendiente |
-| `COD_CUENTA` | `Cod_Cta_Pago_Proveedor` → `DistribucionContable.codCtaPagoProveedor`, como texto si coincide en todas las líneas. | `null` si falta o difiere. | Provisional; confirmar equivalencia y ausencias |
+| `COD_CUENTA` | `Cod_Cta_Pago_Proveedor` → `DistribucionContable.codCtaPagoProveedor`, como texto. | `null` si falta o está en blanco. | Provisional; confirmar equivalencia y ausencias |
 | `COD_TIP_CUENTA` | Tipo de la cuenta de pago por homologar. | `null` | Pendiente |
 | `FEC_EMIDCM` | `Fecha_Emision` → `fechaEmision` → `ProcurementDateMapper`. | Sin fecha de reemplazo. | Implementado |
 | `GLS_DOCUMT` | Tipo homologado, `numeroDocumento` y `proveedor`. Formateador compartido, máximo 40. | — | Confirmado |
 | `MTO_TOTL_HNR` | `Monto_Total` → `montoTotal`, directo y sin cálculo. | Conserva nulos y ceros. | Implementado; semántica #32 |
-| `MTO_RETN_HNR` | `Monto_IVA` → `montoIva`, directo y sin cálculo. | Conserva nulos y ceros. | Implementado; semántica #32 |
+| `MTO_RETN_HNR` | `Documento.Monto_IVA` → `documento.montoIva()`, directo y sin cálculo. | Copia el importe positivo o cero. Nulo o negativo genera error de mapping. | Confirmado en #32 |
 | `MTO_NETO_HNR` | `Monto_Neto` → `montoNeto`, directo. | Conserva nulos y ceros. | Provisional; resolver neto/líquido en #32 |
 | `A_IND_VIGE` | Constante de vigencia. | `V` | Confirmado |
 | `FEC_COMPRB` | `Cabecera.Fecha_Nomina` → `fechaNomina` → fecha normalizada por `ProcurementDateMapper`, como CMP. | Sin fecha de reemplazo. | Confirmado |
@@ -304,7 +306,7 @@ La persistencia reportada en QA valida los casos ejecutados.
 
 | `HNR_DOCUMT_DET` | Fuente XML / dominio y transformación | Default o condición | Estado |
 |---|---|---|---|
-| `NUM_LIN_DOCHON` | Posición de cada distribución en el recorrido del XML. | Correlativo desde 1. | Implementado |
+| `NUM_LIN_DOCHON` | Única línea del documento. | `1` | Confirmado en #32 |
 | `GRL_COD_EMPRES` | Empresa homologada usada para consultar ITEM_DET. | — | Implementado |
 | `GRL_NUM_PERIODO` | `ITEM_DET.numPeriodo`. | — | Implementado |
 | `GRL_COD_ITEM` | `ITEM_DET.grlCodItem`. | — | Implementado |
@@ -328,8 +330,8 @@ La persistencia reportada en QA valida los casos ejecutados.
 | `VAL_TIP_CAMBIO` | `procurement.mapping.val-tip-cambio`; se transmite sin convertir montos. | `1` | Confirmado |
 | `PCT_DSCNTO` | `procurement.mapping.pct-dscnto`; se transmite sin calcular descuentos. | `0` | Confirmado |
 | `MTO_TOT_ITEM` | `Distribucion.Monto_Total` → `distribucion.montoTotal`, directo. | Conserva nulos y ceros. | Implementado; semántica #32 |
-| `PCT_RETN` | Tasa institucional decimal `TSA_HNRR` para RET y `0` para EXE. Se transmite en cada línea. | La falta o ambigüedad de tasa impide el POST RET. | Confirmado para retención positiva o cero |
-| `MTO_RETN_ITEM` | `Distribucion.Monto_IVA` → `distribucion.montoIva`, directo. | Conserva nulos y ceros. | Implementado; semántica #32 |
+| `PCT_RETN` | Tasa institucional decimal `TSA_HNRR` para RET y `0` para EXE. | La falta o ambigüedad de tasa impide el POST RET. | Confirmado para retención positiva o cero |
+| `MTO_RETN_ITEM` | `Documento.Monto_IVA` → `documento.montoIva()`, directo a la única línea. | Mismo importe que `MTO_RETN_HNR`. | Confirmado en #32 |
 | `A_IND_VIGE` | Constante de vigencia. | `V` | Confirmado |
 
 | `HNR_DOCUMT_DET_RUT` | Fuente XML / dominio y transformación | Default | Estado |
@@ -338,37 +340,35 @@ La persistencia reportada en QA valida los casos ejecutados.
 | `NUM_RUT` | Mismo RUT numérico de `HNR_DOCUMT.NUM_RUT`. | — | Confirmado |
 | `A_IND_VIGE` | Constante de vigencia. | `V` | Confirmado |
 
-CMP ya usa `Cod_Cta_Pago_Proveedor` para `CMP_DOCUMT.COD_CUENTA` y rechaza
-cuentas distintas. En HNR, una discrepancia o un dato ausente deja
-`HNR_DOCUMT.COD_CUENTA` nulo y conserva las líneas con sus cuentas originales.
-La aceptación de la cuenta de pago como cuenta de cabecera y el tratamiento de
-esos casos quedan por validar en Procurement. El contrato CMP no incluye las
+CMP usa `Cod_Cta_Pago_Proveedor` para `CMP_DOCUMT.COD_CUENTA` y rechaza
+cuentas distintas. En HNR, un dato ausente deja
+`HNR_DOCUMT.COD_CUENTA` nulo. La cuenta contable de la línea conserva su
+origen. La aceptación de la cuenta de pago como cuenta de cabecera y de su
+ausencia queda por validar en Procurement. El contrato CMP no incluye las
 claves compuestas `CON_*` ni `GRL2_*`, y el lookup actual consulta el ítem,
 no los maestros de cuentas ni de centros de costo.
 
 Los ejemplos y DTO muestran la forma del contrato. Las variantes no
 certificadas por los casos reportados de #34 incluyen:
 
-- Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera y qué hacer cuando Artikos informa varias cuentas de pago o deja alguna vacía.
+- Si Procurement exige `COD_CUENTA` y `COD_TIP_CUENTA` en cabecera cuando Artikos deja la cuenta de pago vacía.
 - Si exige las dos partes de `CON_*` en cabecera y detalle y las dos de `GRL2_*` en detalle, y de qué maestros provienen.
-- Si acepta nulos en `NUM_PERIODO` o `COD_CONTBL` de cabecera si difieren entre líneas.
 
 El mapper se prueba de forma aislada y a través de `ProcurementIntegrationService`
 con ASI y HTTP simulados.
 
 Ejemplos sinteticos generados por el mapper y verificados en pruebas:
-[885](../src/test/resources/samples/procurement/hnr-885.json),
-[886](../src/test/resources/samples/procurement/hnr-886.json) y
-[dos conciliaciones con cuatro distribuciones](../src/test/resources/samples/procurement/hnr-multidistribucion.json).
+[885 EXE](../src/test/resources/samples/procurement/hnr-885.json) y
+[886 RET](../src/test/resources/samples/procurement/hnr-886.json).
 
 
 ### Definiciones pendientes para liberar HNR
 
 | Frente | Decisión o evidencia pendiente |
 |---|---|
-| [#32 — Mapping funcional HNR](https://github.com/dipizarro/artikos-integration/issues/32) | Confirmar semántica y origen de bruto, líquido y retención de cabecera y línea, reglas de cantidad/distribución, diferencias 885/886 y suficiencia del parser/dominio. Validar `VAL_UNIT_MNDORG`, `MTO_MNDORG` y `MTO_NETO_HNR` sin derivar importes. |
+| [#32 — Mapping funcional HNR](https://github.com/dipizarro/artikos-integration/issues/32) | Confirmar semántica y origen de bruto y líquido, reglas de cantidad, diferencias 885/886 y suficiencia del parser/dominio para los campos pendientes. Validar `VAL_UNIT_MNDORG`, `MTO_MNDORG` y `MTO_NETO_HNR` sin derivar importes. |
 | [#32 — Casos de retención sin definición](https://github.com/dipizarro/artikos-integration/issues/32) | Definir el tratamiento de `Documento.Monto_IVA` nulo o negativo. El Adapter los marca NOK de mapping sin POST mientras se confirma la regla. |
 | #32 — Homologaciones HNR EXE | Confirmar en ASI QA el permiso de lectura de parámetros institucionales y las homologaciones vigentes `HO/EXE` por empresa y cuenta (o sistema HNR configurado). |
-| #34 — Contrato y maestros ASI | Confirmar cuenta y tipo de cabecera, claves `CON_*` y `GRL2_*`, y aceptación de nulos de cabecera ante diferencias entre líneas. La prueba parcial QA no cubre todos estos casos. |
+| #34 — Contrato y maestros ASI | Confirmar cuenta y tipo de cabecera, claves `CON_*` y `GRL2_*`. La prueba parcial QA no cubre todos estos casos. |
 | #34 — Artikos remoto | Confirmar `Tipo_ERP` de origen y si `DocTipoDoc` debe informar 885/886 o BHE; aprobar el significado bruto/líquido de `Monto` y validar aceptación de NOMFACTRES remoto con el flujo autorizado. |
 | #35 / #27 — Aprobación y liberación | Completar las definiciones y la validación QA/remota, registrar regresión CMP, acordar con Procurement el riesgo de folios concurrentes y obtener aprobación funcional y operativa. |

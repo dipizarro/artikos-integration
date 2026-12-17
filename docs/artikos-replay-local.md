@@ -30,8 +30,9 @@ file:C:/secure-local/artikos/ZSVIDA_Nom15965_v2.xml
 
 La carpeta `src/test/resources/samples/artikos/captured/` queda disponible para XML capturados sanitizados o autorizados.
 
-Para HNR, seleccionar una nómina QA autorizada con documentos 885 o 886 y
-cuentas homologadas en ASI QA. El [fixture sintético HNR](../src/test/resources/samples/hnr-synthetic-v2.xml)
+Para HNR, seleccionar una nómina QA autorizada con documentos 885 o 886,
+una distribución contable por documento y cuentas homologadas en ASI QA.
+El [fixture sintético HNR](../src/test/resources/samples/hnr-synthetic-v2.xml)
 sirve para las pruebas automatizadas. Sus datos pueden no existir en los
 maestros QA.
 

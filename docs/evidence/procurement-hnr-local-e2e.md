@@ -25,9 +25,9 @@ y cero para EXE. El guard de pruebas sigue activo.
 
 | Escenario | Resultado a comprobar |
 |---|---|
-| Boleta 885 | Una cabecera y todas las líneas del documento. Comparar valores con el XML, incluidos ceros y nulos. |
-| Boleta 886 | Retención de cabecera y retenciones de detalle conservadas por separado, incluso si difieren. |
-| Multidistribución | Una línea por distribución, correlativa desde 1 en orden XML. Las cuentas repetidas conservan líneas independientes. |
+| Boleta 885 | Una cabecera y una línea. El ejemplo EXE usa cero en ambos importes de retención y en `PCT_RETN`. |
+| Boleta 886 | El ejemplo RET copia `Documento.Monto_IVA` a la cabecera y al único detalle. |
+| Cero o múltiples distribuciones | Contar todas las conciliaciones. El documento queda NOK de mapping sin POST; los siguientes documentos se procesan. |
 | POST individual en QA | Registrar HTTP, código funcional y mensaje. Conservar los rechazos como evidencia del contrato con datos sanitizados. |
 | Duplicidad en QA | Repetir una boleta aceptada y verificar que ASI conserva un solo conjunto de filas. El diagnóstico refleja la aceptación directa del POST. El batch aplica la política de OK idempotente. |
 | NOMFACTRES local | Comparar `DocFolio` con `Id_Documento`, RUT original, fallback 885/886 con `Tipo_ERP` vacío, `Monto_Total`, estado y conteos OK/NOK. |
@@ -41,9 +41,8 @@ rechazo. Conservar o compartir únicamente evidencia sanitizada. Si solo se
 ejecutó preview, inspeccionar el `-preview.json` correspondiente.
 
 Referencias de JSON sintético verificadas en pruebas:
-[885](../../src/test/resources/samples/procurement/hnr-885.json),
-[886](../../src/test/resources/samples/procurement/hnr-886.json) y
-[multidistribución](../../src/test/resources/samples/procurement/hnr-multidistribucion.json).
+[885 EXE](../../src/test/resources/samples/procurement/hnr-885.json) y
+[886 RET](../../src/test/resources/samples/procurement/hnr-886.json).
 
 ## Consultas de verificación (solo lectura)
 
@@ -56,14 +55,15 @@ un POST o la respuesta de preview por sí solos no acreditan persistencia.
 
 | Caso automatizado | Resultado esperado |
 |---|---|
-| Preview 885, 886 y multidistribución | JSON mapeado, sin invocar al cliente HTTP. |
+| Preview 885 y 886 | JSON mapeado con una línea y el mismo importe de retención en cabecera y detalle, sin invocar al cliente HTTP. |
 | Tipo documental y glosa HNR | 885 y 886 informan `BHE` en cabecera y una glosa de hasta 30 caracteres en cada línea, aun con `Tipo_ERP` e `ItemDescription` vacíos. La raíz informa `HNR`. |
 | Glosa de cabecera HNR | 885 y 886 componen la glosa con `BHE`, número y proveedor, aun con `Observacion` vacía. El límite es de 40 caracteres en cabecera y 30 en línea. |
 | Tipo de cambio HNR | Todas las líneas informan `VAL_TIP_CAMBIO` desde `procurement.mapping.val-tip-cambio`, con valor por defecto `1`. Las pruebas verifican también un valor configurado sin alterar los importes. |
 | Vigencia y descuento HNR | 885 y 886 informan `A_IND_VIGE=V` en cabecera y en cada línea. Cada línea transmite `procurement.mapping.pct-dscnto`, con valor por defecto `0`. Las pruebas cubren un valor configurado y comprueban que los importes se conservan. |
-| Retención institucional HNR | Los fixtures RET transmiten `15.25` como tasa simulada, incluso en múltiples líneas con importes de retención diferentes o nulos. EXE transmite `0` y usa su propio ítem homologado. |
-| Análisis RUT HNR | 885 y 886 informan un objeto `HNR_DOCUMT_DET_RUT` por documento, también con múltiples líneas. `HNR_NUM_RUT` y `NUM_RUT` coinciden con el RUT numérico de cabecera y `A_IND_VIGE` es `V`. |
-| Fecha de comprobante HNR | 885 y 886 informan `HNR_DOCUMT.FEC_COMPRB` a partir de `Cabecera.Fecha_Nomina`, con la misma normalización que CMP. La prueba multidistribución y los snapshots verifican el valor y las demás fechas del payload. |
+| Retención institucional HNR | El fixture RET transmite `15.25` como tasa simulada. EXE transmite `0` y usa su propio ítem homologado. |
+| Cantidad de distribuciones HNR | Preview y test rechazan el XML con más de una distribución. El procesamiento batch marca NOK los documentos con cero o múltiples distribuciones y envía el siguiente documento válido. |
+| Análisis RUT HNR | 885 y 886 informan un objeto `HNR_DOCUMT_DET_RUT` por documento. `HNR_NUM_RUT` y `NUM_RUT` coinciden con el RUT numérico de cabecera y `A_IND_VIGE` es `V`. |
+| Fecha de comprobante HNR | 885 y 886 informan `HNR_DOCUMT.FEC_COMPRB` a partir de `Cabecera.Fecha_Nomina`, con la misma normalización que CMP. Los snapshots verifican el valor y las demás fechas del payload. |
 | HNR con perfil productivo, modo remoto o envíos Artikos activos | HTTP 400 antes de lookup y POST. |
 | Índice o perfil inválido, XML roto, tipo desconocido | HTTP 400 sin envío. |
 | HNR en el batch | El flag general selecciona el procesador real o simulado. Con `dryRun`, el batch usa la simulación. |
@@ -86,22 +86,36 @@ El build usó la configuración versionada y servicios simulados.
 
 ### Regresión de la regla de retención de #32
 
-`mvn -B clean verify` con Java 17 sobre la implementación aprobó **324
-pruebas**, incluidas las regresiones CMP y HNR, y generó el JAR. La
-consulta se ejercitó contra H2 con datos sintéticos para verificar la
+`mvn -B clean verify` con Java 17 aprobó **329 pruebas**, con cero fallos,
+errores u omisiones. El build generó el JAR e incluyó la regresión CMP.
+
+La consulta se ejercitó contra H2 con datos sintéticos para verificar la
 precisión decimal, las dos vigencias y la exigencia de una fila única con
 tasa informada. Se simuló un error de conectividad. Las pruebas batch con
-HTTP simulado cubren una nómina mixta, retención en múltiples líneas,
+HTTP simulado cubren una nómina mixta RET y EXE,
 reutilización de la tasa o de su fallo, y un cambio de tasa entre nóminas.
 Los documentos con retención nula o negativa quedan NOK y carecen de POST.
 Los documentos EXE se procesan sin consultar la tasa, incluso cuando
 esa consulta falla para los RET de la misma nómina.
 
-Los snapshots HNR cambian únicamente en `PCT_RETN`. Las pruebas también
-comprueban que el ítem del payload proviene del lookup con el impuesto
-resuelto. La disponibilidad real de la tasa, los permisos APP y las
-homologaciones HNR EXE por cuenta en ASI QA quedan pendientes de
-verificación. Ver [consultas de solo lectura](../sql-queries.md#tasa-institucional-y-homologaciones-hnr-en-asi-qa).
+En fábrica se reportó que ASI persistía `PCT_RETN` y que
+`MTO_RETN_ITEM` quedaba en cero en documentos RET. La regresión reproduce
+el caso con datos sintéticos y verifica el payload corregido:
+
+| Dato | Entrada o valor esperado |
+|---|---|
+| `Documento.Monto_IVA` | `44985` |
+| `Distribucion.Monto_IVA` | `0` |
+| `Documento.Monto_Total` y `Distribucion.Monto_Total` | `294985` |
+| `MTO_RETN_HNR` y `MTO_RETN_ITEM` | `44985` |
+| `TSA_HNRR` y `PCT_RETN` | `15.25` |
+| Filtro `ITEM_DET.COD_IMPSTO` | `RET` |
+
+El snapshot 886 refleja el nuevo origen de `MTO_RETN_ITEM`. Las pruebas
+comprueban que el ítem proviene del lookup con RET o EXE según el
+documento. Queda pendiente verificar en ASI QA la persistencia del importe
+corregido y las homologaciones EXE por cuenta. Ver
+[consultas de solo lectura](../sql-queries.md#persistencia-hnr-en-asi-qa).
 
 Se contrastó el [commit de Procurement en main](https://github.com/dipizarro/procurement-main/commit/0e3ba79fd8795dfdf7ec6a12704a6c24c68d1809):
 [#1](https://github.com/dipizarro/procurement-main/issues/1) corrige la
@@ -125,6 +139,7 @@ de #32, la certificación remota de #34 y el cierre formal de #35 y de la
 - [x] Verificar el NOMFACTRES local con datos sintéticos y conservar un ejemplo sanitizado.
 - [ ] Confirmar en Procurement la cuenta y su tipo, claves `CON_*` y `GRL2_*` y la aceptación de nulos restantes. Ver [matriz HNR](../procurement-mapping.md#mapping-hnr-issues-42-y-33).
 - [x] Implementar el origen aprobado de `PCT_RETN` para retención positiva y cero.
+- [x] Copiar la retención de cabecera al detalle y rechazar cardinalidades inválidas.
 - [ ] Verificar la tasa institucional y la homologación EXE en ASI QA.
 - [ ] Resolver en #32 la retención nula o negativa y la semántica de neto/líquido. Confirmar en una validación Artikos autorizada la aceptación de `DocTipoDoc` y `Monto`.
 

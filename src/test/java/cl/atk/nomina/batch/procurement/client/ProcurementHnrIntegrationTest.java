@@ -94,8 +94,8 @@ class ProcurementHnrIntegrationTest {
     }
 
     @Test
-    void postsAllLinesAndBuildsNomfactresWithOriginalDataAndStatuses() throws Exception {
-        var nomina = setup.parser().parseFromString(setup.hnrWithExtraDistribution());
+    void postsOneLinePerDocumentAndBuildsNomfactresWithOriginalDataAndStatuses() throws Exception {
+        var nomina = setup.parser().parseSampleFile();
         server.expect(requestTo(ENDPOINT)).andExpect(method(HttpMethod.POST)).andExpect(request -> {
             var root = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes());
             var hnr = root.path("HNR");
@@ -110,28 +110,30 @@ class ProcurementHnrIntegrationTest {
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9001);
             assertThat(header.path("FEC_COMPRB").asText()).isEqualTo("2026-11-26");
             assertThat(header.path("MTO_TOTL_HNR").asInt()).isEqualTo(8000);
-            assertThat(lines).hasSize(2);
-            for (int i = 0; i < lines.size(); i++) {
-                var line = lines.get(i);
-                assertThat(line.path("NUM_LIN_DOCHON").asInt()).isEqualTo(i + 1);
-                assertThat(line.path("GLS_LINEA").asText()).isEqualTo("BHE/9001 PROVEEDOR SINTETICO 1");
-                assertThat(line.path("NUM_CANTDD").isIntegralNumber()).isTrue();
-                assertThat(line.path("NUM_CANTDD").asInt()).isZero();
-                assertThat(line.path("MTO_TOT_ITEM").asInt()).isEqualTo(8000);
-                assertThat(line.path("VAL_UNIT_MNDORG").asInt()).isEqualTo(8000);
-                assertThat(line.path("VAL_TIP_CAMBIO").isNumber()).isTrue();
-                assertThat(line.path("VAL_TIP_CAMBIO").asInt()).isEqualTo(1);
-                assertThat(line.path("A_IND_VIGE").asText()).isEqualTo("V");
-                assertThat(line.path("PCT_DSCNTO").isNumber()).isTrue();
-                assertThat(line.path("PCT_DSCNTO").decimalValue()).isEqualByComparingTo("0");
-                assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo("0");
-                assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo("ITEM_HNR_EXE");
-            }
+            assertThat(lines).hasSize(1);
+            var line = lines.get(0);
+            assertThat(line.path("NUM_LIN_DOCHON").asInt()).isEqualTo(1);
+            assertThat(line.path("GLS_LINEA").asText()).isEqualTo("BHE/9001 PROVEEDOR SINTETICO 1");
+            assertThat(line.path("NUM_CANTDD").isIntegralNumber()).isTrue();
+            assertThat(line.path("NUM_CANTDD").asInt()).isZero();
+            assertThat(line.path("MTO_TOT_ITEM").asInt()).isEqualTo(8000);
+            assertThat(line.path("VAL_UNIT_MNDORG").asInt()).isEqualTo(8000);
+            assertThat(line.path("VAL_TIP_CAMBIO").isNumber()).isTrue();
+            assertThat(line.path("VAL_TIP_CAMBIO").asInt()).isEqualTo(1);
+            assertThat(line.path("A_IND_VIGE").asText()).isEqualTo("V");
+            assertThat(line.path("PCT_DSCNTO").isNumber()).isTrue();
+            assertThat(line.path("PCT_DSCNTO").decimalValue()).isEqualByComparingTo("0");
+            assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo("0");
+            assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo("ITEM_HNR_EXE");
+            assertThat(header.path("MTO_RETN_HNR").decimalValue()).isEqualByComparingTo("0");
+            assertThat(line.path("MTO_RETN_ITEM").decimalValue()).isEqualByComparingTo("0");
         }).andRespond(withSuccess("{\"statusCode\":0,\"message\":\"OK\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(ENDPOINT)).andExpect(request -> {
             var hnr = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes()).path("HNR");
             var header = hnr.path("HNR_DOCUMT");
-            var line = hnr.path("HNR_DOCUMT_DET").get(0);
+            var lines = hnr.path("HNR_DOCUMT_DET");
+            assertThat(lines).hasSize(1);
+            var line = lines.get(0);
             assertSupplierAnalysis(hnr, 10000002L);
             assertThat(header.path("NUM_DOCHON").asInt()).isEqualTo(9002);
             assertThat(header.path("FEC_COMPRB").asText()).isEqualTo("2026-11-26");
@@ -145,7 +147,8 @@ class ProcurementHnrIntegrationTest {
             assertThat(header.path("MTO_RETN_HNR").asInt()).isEqualTo(44985);
             assertThat(header.path("MTO_NETO_HNR").asInt()).isEqualTo(294985);
             assertThat(line.path("MTO_RETN_ITEM").isIntegralNumber()).isTrue();
-            assertThat(line.path("MTO_RETN_ITEM").asInt()).isZero();
+            assertThat(line.path("MTO_RETN_ITEM").asInt()).isEqualTo(44985);
+            assertThat(line.path("MTO_TOT_ITEM").asInt()).isEqualTo(294985);
             assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo("15.25");
             assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo("ITEM_HNR");
         }).andRespond(withSuccess("{\"statusCode\":42,\"error\":\"Campo pendiente\"}", MediaType.APPLICATION_JSON));
@@ -156,7 +159,7 @@ class ProcurementHnrIntegrationTest {
 
         var result = flow.process(1L, 900042L, ArtikosProfileType.VIDA, nomina, config);
 
-        assertThat(result.totalDistribuciones()).isEqualTo(3);
+        assertThat(result.totalDistribuciones()).isEqualTo(2);
         assertThat(result.totalOk()).isEqualTo(1);
         assertThat(result.totalNok()).isEqualTo(1);
         assertThat(result.documentos().get(1).message()).contains("Campo pendiente");
@@ -166,7 +169,7 @@ class ProcurementHnrIntegrationTest {
                         + "<DocTipoDoc>885</DocTipoDoc><Monto>8000</Monto><DocEstado>OK</DocEstado>")
                 .contains("<DocFolio>9000422</DocFolio><DocRutProveedor>10000002-8</DocRutProveedor>"
                         + "<DocTipoDoc>886</DocTipoDoc><Monto>294985</Monto><DocEstado>NOK</DocEstado>");
-        verify(setup.lookup, times(2)).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
         verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
         verify(setup.lookup).resolveHnrRetentionRate();
         server.verify();
@@ -319,15 +322,15 @@ class ProcurementHnrIntegrationTest {
 
     @Test
     void usesOneInstitutionalRatePerPayrollAndRefreshesItForTheNext() throws Exception {
-        var first = setup.parser().parseFromString(setup.hnrWithExtraDistribution()
+        var first = setup.parser().parseFromString(sampleXml()
                 .replaceFirst("<Monto_IVA>0</Monto_IVA>", "<Monto_IVA>500</Monto_IVA>"));
         var next = setup.parser().parseFromString(sampleXml().replace("<Numero_Nomina>900042</Numero_Nomina>",
                 "<Numero_Nomina>900043</Numero_Nomina>"));
         when(setup.lookup.resolveHnrRetentionRate()).thenReturn(new BigDecimal("15.25"), new BigDecimal("13.75"));
-        expectWithholdingPost(9001, "ITEM_HNR", "15.25", 2);
-        expectWithholdingPost(9002, "ITEM_HNR", "15.25", 1);
-        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0", 1);
-        expectWithholdingPost(9002, "ITEM_HNR", "13.75", 1);
+        expectWithholdingPost(9001, "ITEM_HNR", "15.25");
+        expectWithholdingPost(9002, "ITEM_HNR", "15.25");
+        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0");
+        expectWithholdingPost(9002, "ITEM_HNR", "13.75");
         var service = documentProcessing();
 
         assertThat(service.processDocuments(ArtikosProfileType.VIDA, first)).allMatch(ResultadoDocumento::isOk);
@@ -335,7 +338,7 @@ class ProcurementHnrIntegrationTest {
         assertThat(service.processDocuments(ArtikosProfileType.VIDA, next)).allMatch(ResultadoDocumento::isOk);
 
         verify(setup.lookup, times(2)).resolveHnrRetentionRate();
-        verify(setup.lookup, times(4)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
+        verify(setup.lookup, times(3)).resolveItemForDistribution("001", "HO", 6123004000L, "RET");
         verify(setup.lookup).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
         server.verify();
     }
@@ -349,7 +352,7 @@ class ProcurementHnrIntegrationTest {
                 List.of(parsed.documentos().get(0), parsed.documentos().get(1), exempt));
         when(setup.lookup.resolveHnrRetentionRate())
                 .thenThrow(new ProcurementMappingException("Unable to query ASI institutional HNR withholding rate (TSA_HNRR)"));
-        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0", 1);
+        expectWithholdingPost(9001, "ITEM_HNR_EXE", "0");
 
         var results = documentProcessing().processDocuments(ArtikosProfileType.VIDA, payroll);
 
@@ -365,7 +368,7 @@ class ProcurementHnrIntegrationTest {
     @CsvSource({"<Monto_IVA/>, null", "<Monto_IVA>-1</Monto_IVA>, negative"})
     void marksUndefinedRetentionAsNokBeforeSendingAndContinues(String source, String reason) throws Exception {
         var payroll = setup.parser().parseFromString(sampleXml().replaceFirst("<Monto_IVA>0</Monto_IVA>", source));
-        expectWithholdingPost(9002, "ITEM_HNR", "15.25", 1);
+        expectWithholdingPost(9002, "ITEM_HNR", "15.25");
 
         var results = documentProcessing().processDocuments(ArtikosProfileType.VIDA, payroll);
 
@@ -376,16 +379,34 @@ class ProcurementHnrIntegrationTest {
         server.verify();
     }
 
+    @ParameterizedTest
+    @CsvSource({"false, 0", "true, 2"})
+    void marksInvalidDistributionCountAsNokAndOnlyPostsTheNextDocument(boolean duplicate, int count) throws Exception {
+        String xml = duplicate ? setup.hnrWithExtraDistribution()
+                : sampleXml().replaceFirst("(?s)<Distribucion>.*?</Distribucion>", "");
+        var payroll = setup.parser().parseFromString(xml);
+        expectWithholdingPost(9002, "ITEM_HNR", "15.25");
+
+        var results = documentProcessing().processDocuments(ArtikosProfileType.VIDA, payroll);
+
+        assertThat(results).extracting(ResultadoDocumento::status).containsExactly("NOK", "OK");
+        assertThat(results.get(0).message()).contains("PROCUREMENT_MAPPING_ERROR",
+                "exactly one accounting distribution (found %d)".formatted(count));
+        verify(setup.lookup, never()).resolveItemForDistribution("001", "HO", 6123004000L, "EXE");
+        verify(setup.lookup).resolveHnrRetentionRate();
+        server.verify();
+    }
+
     private String sampleXml() throws IOException {
         return new ClassPathResource(HnrQaTestSetup.HNR_SAMPLE).getContentAsString(StandardCharsets.UTF_8);
     }
 
-    private void expectWithholdingPost(int folio, String item, String rate, int lineCount) {
+    private void expectWithholdingPost(int folio, String item, String rate) {
         server.expect(requestTo(ENDPOINT)).andExpect(method(HttpMethod.POST)).andExpect(request -> {
             var hnr = json.readTree(((MockClientHttpRequest) request).getBodyAsBytes()).path("HNR");
             assertThat(hnr.path("HNR_DOCUMT").path("NUM_DOCHON").asInt()).isEqualTo(folio);
             var lines = hnr.path("HNR_DOCUMT_DET");
-            assertThat(lines).hasSize(lineCount).allSatisfy(line -> {
+            assertThat(lines).singleElement().satisfies(line -> {
                 assertThat(line.path("GRL_COD_ITEM").asText()).isEqualTo(item);
                 assertThat(line.path("PCT_RETN").isNumber()).isTrue();
                 assertThat(line.path("PCT_RETN").decimalValue()).isEqualByComparingTo(rate);
