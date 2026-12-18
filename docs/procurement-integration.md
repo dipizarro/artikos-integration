@@ -311,8 +311,9 @@ JSON preparado para el POST y el cuerpo de la respuesta tal como lo lee el
 cliente. Si el cuerpo no es JSON válido, se guarda como `-response.txt`.
 `/preview` solo genera `-preview.json` y su metadata.
 
-La metadata contiene UUID, fecha y hora, familia, identificadores
-disponibles, estado HTTP cuando se recibe y el resultado del intercambio:
+La metadata contiene UUID, fecha y hora, familia, `jobExecutionId` cuando
+la captura corresponde a una ejecución batch, `numeroNomina`, `idDocumento`,
+estado HTTP cuando se recibe y el resultado del intercambio:
 
 | Resultado | Significado |
 | --- | --- |

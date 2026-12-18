@@ -14,6 +14,28 @@ recuperar NOMFACTRES. La familia se detecta desde el XML. El preview y el POST i
 del mismo procedimiento. Antes de cualquier POST real, verificar
 operacionalmente que Procurement y ambas conexiones Oracle compartidas apunten a QA.
 
+### Replay de varias nóminas
+
+El [replay de directorios](../artikos-replay-local.md#replay-de-directorio-cmphnr)
+permite procesar CMP y HNR secuencialmente bajo un mismo perfil Artikos.
+El responsable reportó la aprobación funcional del mapping HNR en ASI QA
+antes de esta revisión.
+La prueba `ProcurementLocalDirectoryReplayTest` crea dos nóminas CMP y
+una HNR sintéticas, usa H2 para control y metadata batch, y simula
+las homologaciones ASI y el transporte HTTP. El primer job termina
+`COMPLETED` con tres registros de control OK, seis POST aceptados, tres
+XML NOMFACTRES y metadata por nómina y job. El segundo job vuelve a
+recorrer la carpeta con `maxNominas=2`, registra dos nuevos resultados
+OK y omite los POST por idempotencia. Las capturas anteriores se conservan.
+No hay llamadas SOAP. Las pruebas de fuente verifican agotamiento,
+orden, patrón, selección vacía, XML inválido, número inválido o duplicado
+y destinatario incompatible.
+
+Resultado de `mvn -B clean verify` con Java 17 para esta revisión:
+347 pruebas, cero fallos, errores u omisiones y JAR generado. Esta
+evidencia corresponde a la ejecución automatizada. La prueba masiva real
+en QA queda por ejecutar mediante el procedimiento local.
+
 Una ejecución de fábrica anterior superó la validación de `PCT_RETN` con el valor
 temporal y exigió informar `HNR_DOCUMT_DET_RUT`. Se confirmó un único objeto
 por documento, con el RUT numérico del proveedor en ambos campos y vigencia

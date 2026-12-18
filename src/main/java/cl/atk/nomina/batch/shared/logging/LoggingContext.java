@@ -18,6 +18,15 @@ public final class LoggingContext {
         put(JOB_EXECUTION_ID, jobExecutionId == null ? null : jobExecutionId.toString());
     }
 
+    public static Long getJobExecutionId() {
+        String value = MDC.get(JOB_EXECUTION_ID);
+        try {
+            return value == null ? null : Long.valueOf(value);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
     public static void putProfile(String profile) {
         put(PROFILE, profile);
     }

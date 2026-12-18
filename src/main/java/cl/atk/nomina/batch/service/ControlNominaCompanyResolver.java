@@ -30,7 +30,7 @@ public class ControlNominaCompanyResolver {
         return resolveCodEmpres(ArtikosProfileType.from(profile));
     }
 
-    private String resolveFromArtikosCompanyValue(String value) {
+    public String resolveFromArtikosCompanyValue(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

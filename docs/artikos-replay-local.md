@@ -2,7 +2,9 @@
 
 ## Objetivo
 
-Definir el procedimiento para ejecutar localmente una nómina CMP o HNR de Artikos extraída manualmente desde SoapUI, antes de una prueba de integración remota autorizada.
+Definir el procedimiento para ejecutar localmente una o varias nóminas
+CMP y HNR de Artikos extraídas manualmente desde SoapUI, antes de una
+prueba de integración remota autorizada.
 
 Este replay no agrega endpoints, no consulta `NOMFACTERP`, no confirma `NOMFACTCONFIR` real y no envia `NOMFACTRES` real a Artikos. Usa el soporte existente `artikos.source.mode=local-xml`.
 
@@ -42,11 +44,13 @@ Configurar o revisar `src/main/resources/application-local.properties`. El
 mismo archivo y las mismas conexiones se usan para CMP y HNR:
 `app.datasource.*` para Oracle de aplicación y lookup ASI,
 `batch.datasource.*` para metadatos batch y `procurement.client.*` para
-Procurement. Seleccionar el XML con `artikos.source.local-xml-path`.
+Procurement. Seleccionar un XML con `artikos.source.local-xml-path` o un
+directorio de XML con `artikos.source.local-xml-directory`.
 
 ```properties
 artikos.source.mode=local-xml
 artikos.source.local-xml-path=classpath:samples/ZSVIDA_Nom15965_v2.xml
+artikos.source.local-xml-directory=
 artikos.confirm.enabled=false
 artikos.result.enabled=false
 
@@ -58,6 +62,62 @@ La familia se determina automáticamente desde `Tipo_Documento` en el XML.
 `procurement.integration.enabled` selecciona el procesamiento real o simulado
 del batch para ambas familias. `procurement.client.enabled` controla el cliente
 HTTP en el batch y en el envío individual.
+
+### Replay de directorio CMP/HNR
+
+Para una carpeta de nóminas del mismo perfil, usar:
+
+```properties
+artikos.source.mode=local-xml
+artikos.source.local-xml-path=
+artikos.source.local-xml-directory=file:./src/main/resources/samples
+artikos.source.local-xml-pattern=*.xml
+```
+
+Se debe informar exactamente una ruta de archivo o directorio. El patrón
+es un glob de nombres de archivo, `*.xml` por defecto, y la búsqueda se
+limita a los archivos regulares del primer nivel. La fuente ordena los
+archivos por nombre (orden lexicográfico) y valida todos los seleccionados
+antes de entregar la primera nómina. Un XML inválido, un `Numero_Nomina`
+ausente, no positivo o repetido, o un destinatario incompatible con el
+perfil del job producen un error de lectura y el job queda `FAILED` antes
+de crear controles o hacer POST. Un directorio sin coincidencias termina
+`COMPLETED` con cero nóminas.
+
+Cada archivo se parsea individualmente. El job conserva un único perfil:
+VIDA acepta `001`, `ZSVIDA`, `ZSGVIDA`; GENERALES acepta `002`,
+`ZSGRALES`. Las familias CMP y HNR pueden convivir en la misma ejecución
+cuando pertenecen al mismo perfil. Si la carpeta de origen mezcla ambos
+destinatarios, seleccionar por perfil mediante el patrón o preparar una
+carpeta de entrada autorizada con copias de los XML correspondientes.
+
+Ejemplo PowerShell desde la raíz del repositorio para seleccionar los XML
+VIDA de una carpeta mixta. Las copias se guardan en una ruta ignorada por
+Git y los originales se conservan.
+
+```powershell
+$perfil = 'VIDA'
+$destinatarios = if ($perfil -eq 'VIDA') { @('001', 'ZSVIDA', 'ZSGVIDA') } else { @('002', 'ZSGRALES') }
+$seleccion = @(Get-ChildItem -LiteralPath './src/main/resources/samples' -File -Filter '*.xml' |
+  Where-Object {
+    $nodos = @(Select-Xml -LiteralPath $_.FullName -XPath "//*[local-name()='Cabecera']/*[local-name()='Msg_To']" -ErrorAction Stop)
+    if ($nodos.Count -ne 1) { throw "Msg_To ausente o ambiguo en $($_.Name)" }
+    $destinatarios -contains $nodos[0].Node.InnerText.Trim()
+  })
+$replay = Join-Path (Get-Location) ('diagnostics/replay-input-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $replay -Force | Out-Null
+$seleccion | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $replay }
+$rutaReplay = 'file:' + ($replay -replace '\\', '/')
+$cantidad = $seleccion.Count
+$rutaReplay
+$cantidad
+```
+
+Usar el valor de `$rutaReplay` en `artikos.source.local-xml-directory`,
+dejar `local-xml-path` vacío y mantener los flags de confirmación y
+resultado deshabilitados. Eliminar las copias conforme a la política de
+retención de evidencia local. Para GENERALES, repetir la preparación con
+ese perfil y ejecutar un job independiente.
 
 ### Restricciones temporales para HNR
 
@@ -94,9 +154,11 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=local" "-Dspring-boot.run.argume
 
 Para conservar evidencia CMP o HNR de esta sesión, agregar
 `procurement.diagnostics.capture-enabled=true` al mismo archivo local antes
-de arrancar. Al iniciar desde la raíz, las capturas aparecen en
+de arrancar (directorio `procurement.diagnostics.capture-directory=./diagnostics/procurement`).
+Al iniciar desde la raíz, las capturas aparecen en
 `diagnostics/procurement/<fecha>/nomina-<numero>/`. Correlacionar el request,
-la respuesta y la metadata por el UUID del nombre del archivo. El preview
+la respuesta y la metadata por el UUID del nombre del archivo. La metadata
+de batch incluye `jobExecutionId`, `numeroNomina` e `idDocumento`. El preview
 produce su propio JSON con sufijo `-preview.json`. Limitar el acceso a los
 archivos, eliminarlos periódicamente y desactivar la captura después de la
 prueba. Ver [formato y estados de captura](procurement-integration.md#captura-local-de-payloads-cmp-y-hnr).
@@ -206,6 +268,7 @@ Ejemplo PowerShell:
 ```powershell
 $body = @{
   profile = "VIDA"
+  maxNominas = 1
   dryRun = $false
 } | ConvertTo-Json
 
@@ -218,10 +281,25 @@ Invoke-RestMethod `
 
 Para el batch con Procurement, iniciar con ambos flags
 `procurement.client.enabled=true` y `procurement.integration.enabled=true`
-en el mismo archivo. El origen local consume una nómina por instancia.
-Reiniciar al cambiar el XML y usar un número de nómina QA aún no procesado
-cuando se quiera probar el envío. La política de reproceso puede omitir una
-nómina ya registrada como OK.
+en el mismo archivo. En replay masivo, ajustar `maxNominas` según la
+selección, sin superar `atk.batch.max-nominas-per-run` (50 por defecto).
+Por ejemplo, después de confirmar que los destinos son QA:
+
+```powershell
+$body = @{ profile = $perfil; maxNominas = $cantidad; dryRun = $false } | ConvertTo-Json
+$job = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/nominas/batch/start' -ContentType 'application/json' -Body $body
+$job
+```
+
+El reader entrega una nómina por vez hasta agotar la selección o alcanzar
+el límite. Mantener `atk.batch.real.chunk-size=1` para el replay. Una
+ejecución nueva vuelve a recorrer los archivos desde el inicio. La política
+de reproceso conserva el historial de `CONTROL_NOMINA`: una nómina cuyo
+último estado sea OK omite Procurement y genera un nuevo resultado local.
+Se contabiliza en `maxNominas` igualmente. Las nóminas previamente NOK o
+ERROR siguen la política de reproceso existente. Para probar POST y su
+evidencia usar números QA pendientes de procesamiento. En dry-run se
+genera el resultado simulado sin POST ni registro de control.
 
 ## Paso 5: validar resultado
 
@@ -278,8 +356,10 @@ Para HNR, usar los [escenarios de evidencia](evidence/procurement-hnr-local-e2e.
 para contrastar payload, persistencia y evidencia de rechazos o duplicados.
 
 Para verificar persistencia, seguir las [consultas de solo lectura ASI QA](sql-queries.md#persistencia-hnr-en-asi-qa).
-Correlacionar por nómina y documento la captura Procurement con el
-`jobExecutionId` de control y el UUID de la captura NOMFACTRES. La
+Correlacionar por `jobExecutionId`, nómina y documento la captura Procurement
+con el control y la captura NOMFACTRES. En una ejecución masiva, comprobar
+una fila de control y un NOMFACTRES por nómina y los pares request/response
+cuando hubo POST efectivos. La
 consulta distingue `NUM_DOCHON` del folio interno asignado por Procurement.
 
 ## Checklist antes de ejecutar

@@ -120,6 +120,7 @@ Los endpoints de diagnóstico y administración están deshabilitados por defect
 - Step activo: `processNominaDocumentosStep`.
 - Reader: `ArtikosNominaItemReader`. Invoca la fuente hasta que no existan nóminas o se alcance `maxNominas`.
 - Fuentes: `RemoteArtikosNominaSource` para SOAP y `LocalXmlArtikosNominaSource` para replay local.
+- La fuente local es `@StepScope`. La ruta individual y el directorio son excluyentes. Para directorio lista archivos regulares por glob (`*.xml` por defecto), los ordena por nombre y parsea y valida el conjunto en memoria antes del primer item. Cada XML exige número positivo único y destinatario compatible con el perfil solicitado. Los errores se reportan como `XML_PARSING_ERROR`. El límite de nóminas lo aplica el reader y la API mantiene el máximo configurado. El flujo procesa secuencialmente y el recorrido comienza de nuevo con cada ejecución.
 - Processor: `ArtikosNominaItemProcessor`. Aplica idempotencia, registra `PROCESSING`, confirma, procesa documentos y crea el resultado.
 - Writer: `ArtikosNominaResultItemWriter`. Envía `NOMFACTRES`, persiste el estado final y guarda el resultado en memoria.
 
@@ -141,8 +142,8 @@ Existen `NominaItemReader`, `NominaDocumentoItemReader`, `NominaItemProcessor`, 
 
 1. Un usuario o sistema invoca `POST /api/v1/nominas/batch/start`.
 2. El adapter responde HTTP 202 con el identificador de ejecución y continúa en segundo plano.
-3. El reader obtiene la nómina para VIDA o GENERALES desde `NOMFACTERP` en modo remoto, o desde el XML autorizado en replay.
-4. Si Artikos informa que no existen nóminas, el reader termina y el job queda `COMPLETED`. `maxNominas` es sólo un límite de seguridad.
+3. El reader obtiene la nómina para VIDA o GENERALES desde `NOMFACTERP` en modo remoto, o desde la selección de XML autorizados en replay.
+4. Si Artikos informa que no existen nóminas o se agota la selección local, el reader termina y el job queda `COMPLETED`. El reader termina normalmente también al alcanzar `maxNominas`.
 5. Para una nómina nueva, el processor registra `CONTROL_NOMINA=PROCESSING` con `JOB_EXECUTION_ID`, `NUMERO_NOMINA` y empresa.
 6. Si no es `dryRun`, la fuente es remota y la confirmación está habilitada, envía `NOMFACTCONFIR` con `EstadoRespuesta=0`.
 7. Se recorren los documentos. El mapper CMP o HNR deriva campos desde el XML y consulta homologaciones en `GRL_MAE_ITEM_DET`, validando el maestro vigente en `GRL_MAE_ITEM`.

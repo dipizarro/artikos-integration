@@ -2,7 +2,10 @@
 
 ## Objetivo
 
-El modo `local-xml` permite ejecutar el batch usando un XML Artikos local como fuente de nomina cuando QA Artikos no tiene nominas disponibles para `NOMFACTERP`.
+El modo `local-xml` permite ejecutar el batch usando uno o varios XML
+Artikos locales como fuente de nóminas cuando QA Artikos no tiene nóminas
+disponibles para `NOMFACTERP`. Para la selección masiva por directorio y
+perfil, seguir el [runbook de replay local](artikos-replay-local.md#replay-de-directorio-cmphnr).
 
 Este modo valida la cadena tecnica:
 

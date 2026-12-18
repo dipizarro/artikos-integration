@@ -10,6 +10,8 @@ public class ArtikosSourceProperties {
 
     private String mode = MODE_REMOTE;
     private String localXmlPath = "";
+    private String localXmlDirectory = "";
+    private String localXmlPattern = "*.xml";
 
     public String getMode() {
         return mode;
@@ -25,6 +27,22 @@ public class ArtikosSourceProperties {
 
     public void setLocalXmlPath(String localXmlPath) {
         this.localXmlPath = localXmlPath;
+    }
+
+    public String getLocalXmlDirectory() {
+        return localXmlDirectory;
+    }
+
+    public void setLocalXmlDirectory(String localXmlDirectory) {
+        this.localXmlDirectory = localXmlDirectory;
+    }
+
+    public String getLocalXmlPattern() {
+        return localXmlPattern;
+    }
+
+    public void setLocalXmlPattern(String localXmlPattern) {
+        this.localXmlPattern = localXmlPattern;
     }
 
     public boolean isLocalXmlMode() {

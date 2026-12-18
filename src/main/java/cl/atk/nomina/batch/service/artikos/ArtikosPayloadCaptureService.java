@@ -72,7 +72,8 @@ public class ArtikosPayloadCaptureService {
         }
         var summary = new Summary(result.status(), result.totalDocuments(), result.totalOk(), result.totalNok());
         var context = new CaptureContext(ArtikosOperation.NOMFACTRES, profile,
-                result.jobExecutionId() == null ? loggedJobId() : result.jobExecutionId(), result.numeroNomina(), summary);
+                result.jobExecutionId() == null ? LoggingContext.getJobExecutionId() : result.jobExecutionId(),
+                result.numeroNomina(), summary);
         var capture = openCapture(context);
         if (capture != null) {
             try {
@@ -89,7 +90,7 @@ public class ArtikosPayloadCaptureService {
         if (!enabled) {
             return null;
         }
-        var capture = openCapture(new CaptureContext(operation, profile, loggedJobId(), numeroNomina, null));
+        var capture = openCapture(new CaptureContext(operation, profile, LoggingContext.getJobExecutionId(), numeroNomina, null));
         if (capture != null) {
             writeMetadata(capture, null, Outcome.PREPARED);
         }
@@ -109,15 +110,6 @@ public class ArtikosPayloadCaptureService {
             return new Capture(payroll, UUID.randomUUID().toString(), timestamp.toOffsetDateTime().toString(), context);
         } catch (IOException | RuntimeException exception) {
             warn("prepare", exception);
-            return null;
-        }
-    }
-
-    private Long loggedJobId() {
-        String job = LoggingContext.snapshot().get(LoggingContext.JOB_EXECUTION_ID);
-        try {
-            return job == null ? null : Long.valueOf(job);
-        } catch (NumberFormatException exception) {
             return null;
         }
     }

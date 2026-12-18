@@ -2,6 +2,7 @@ package cl.atk.nomina.batch.procurement.diagnostics;
 
 import cl.atk.nomina.batch.procurement.config.ProcurementDiagnosticsProperties;
 import cl.atk.nomina.batch.procurement.dto.ProcurementDocumentRequest;
+import cl.atk.nomina.batch.shared.logging.LoggingContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -115,7 +116,8 @@ public class ProcurementPayloadCaptureService {
         Path date = createSubdirectory(root, timestamp.toLocalDate().toString());
         Path destination = createSubdirectory(date, payroll == null ? "general" : "nomina-" + payroll);
         String prefix = id + "-documento-" + (document == null ? "desconocido" : document) + "-" + safeFamily;
-        return new Capture(id, timestamp.toOffsetDateTime().toString(), safeFamily, payroll, document,
+        return new Capture(id, timestamp.toOffsetDateTime().toString(), safeFamily, LoggingContext.getJobExecutionId(),
+                payroll, document,
                 destination, prefix);
     }
 
@@ -147,7 +149,8 @@ public class ProcurementPayloadCaptureService {
     private void writeMetadata(Capture capture, Integer httpStatus, String outcome) {
         try {
             String body = objectMapper.writeValueAsString(new Metadata(
-                    capture.id, capture.timestamp, capture.family, capture.numeroNomina, capture.idDocumento,
+                    capture.id, capture.timestamp, capture.family, capture.jobExecutionId,
+                    capture.numeroNomina, capture.idDocumento,
                     httpStatus, outcome));
             Files.writeString(capture.file("metadata.json"), body, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
@@ -165,17 +168,19 @@ public class ProcurementPayloadCaptureService {
         private final String id;
         private final String timestamp;
         private final String family;
+        private final Long jobExecutionId;
         private final Long numeroNomina;
         private final Long idDocumento;
         private final Path directory;
         private final String prefix;
         private boolean httpResponseObserved;
 
-        private Capture(String id, String timestamp, String family, Long numeroNomina, Long idDocumento,
+        private Capture(String id, String timestamp, String family, Long jobExecutionId, Long numeroNomina, Long idDocumento,
                 Path directory, String prefix) {
             this.id = id;
             this.timestamp = timestamp;
             this.family = family;
+            this.jobExecutionId = jobExecutionId;
             this.numeroNomina = numeroNomina;
             this.idDocumento = idDocumento;
             this.directory = directory;
@@ -187,7 +192,8 @@ public class ProcurementPayloadCaptureService {
         }
     }
 
-    private record Metadata(String captureId, String timestamp, String family, Long numeroNomina, Long idDocumento,
+    private record Metadata(String captureId, String timestamp, String family, Long jobExecutionId,
+            Long numeroNomina, Long idDocumento,
             Integer httpStatus, String outcome) {
     }
 }

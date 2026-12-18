@@ -32,9 +32,9 @@ La respuesta es inmediata e incluye `jobExecutionId`, `jobName`, `status`, `prof
 
 1. `ArtikosNominaItemReader` obtiene nominas desde la fuente configurada en `artikos.source.mode`.
 2. En modo `remote`, consulta Artikos con `NOMFACTERP`.
-3. En modo `local-xml`, lee una nomina desde `artikos.source.local-xml-path` y no consume Artikos real.
+3. En modo `local-xml`, lee una nómina desde `artikos.source.local-xml-path` o un conjunto desde `artikos.source.local-xml-directory` y `artikos.source.local-xml-pattern`. Valida el conjunto antes del procesamiento y entrega un archivo por cada lectura.
 4. Si Artikos retorna una nomina, el reader la entrega como un item del step.
-5. Si Artikos responde `No hay nominas para procesar`, el reader retorna `null` y el step termina normalmente.
+5. Si Artikos responde `No hay nominas para procesar` o se agota la selección local, el reader retorna `null` y el step termina normalmente.
 6. Si se alcanza `maxNominas`, el reader retorna `null`, registra el limite alcanzado y el step termina normalmente.
 7. `ArtikosNominaItemProcessor` registra `CONTROL_NOMINA` en `PROCESSING`.
 8. Si `dryRun=false` y el modo es `remote`, se confirma recepcion con `NOMFACTCONFIR`.
@@ -48,7 +48,9 @@ La respuesta es inmediata e incluye `jobExecutionId`, `jobName`, `status`, `prof
 
 ## Termino del reader
 
-La condicion principal de termino es la respuesta funcional de Artikos indicando que no hay mas nominas disponibles. El limite `maxNominas` solo protege contra ejecuciones demasiado largas o loops inesperados.
+La condición principal de término es la respuesta funcional de Artikos
+indicando que no hay más nóminas disponibles o el agotamiento de archivos
+locales. El límite `maxNominas` protege contra ejecuciones demasiado largas.
 
 La propiedad `atk.batch.default-max-nominas` define el valor por defecto cuando el request no lo informa. La propiedad `atk.batch.max-nominas-per-run` define el maximo permitido por ejecucion. Puede sobreescribirse por request para pruebas o ventanas operativas acotadas, siempre dentro del limite configurado.
 
@@ -93,7 +95,15 @@ HNR requiere perfiles Spring `local` y/o `qa`, origen `local-xml` y
 `artikos.confirm.enabled=false` y `artikos.result.enabled=false`. Ver el
 [procedimiento compartido](artikos-replay-local.md).
 
-`artikos.source.mode=local-xml` permite validar el pipeline tecnico usando un XML local como fuente cuando QA Artikos no tiene nominas disponibles. Este modo no consulta `NOMFACTERP`, no confirma `NOMFACTCONFIR` y no envia `NOMFACTRES` real. Si Procurement esta habilitado, si puede llamar Procurement.
+`artikos.source.mode=local-xml` permite validar el pipeline técnico
+usando uno o varios XML locales como fuente. Cada step tiene su propia
+instancia de la fuente y el recorrido comienza desde el primer archivo
+ordenado por nombre en cada ejecución. La selección completa se valida
+antes del procesamiento, incluidos duplicados de `Numero_Nomina` y
+compatibilidad entre `Msg_To` y perfil. Los errores de lectura hacen
+fallar el job. Este modo omite las tres operaciones SOAP reales. Si
+Procurement está habilitado, puede llamarlo para documentos nuevos o
+reprocesables. Los resultados y capturas se identifican por job y nómina.
 
 Detalle operativo en `docs/local-e2e-testing.md`.
 
